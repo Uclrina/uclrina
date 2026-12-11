@@ -13,13 +13,18 @@ public sealed class NightShift : MonoBehaviour {
     GUIStyle body, tiny, title, heading, button, center;
     AudioSource speaker;
     Font ui;
+    Station3D station;
+    bool tactical=true;
     AudioClip tick, alert;
     void Awake() {
         Application.targetFrameRate=45;
         ui=Resources.Load<Font>("ShiftConsole");
+        station=new Station3D();
         speaker=gameObject.AddComponent<AudioSource>(); speaker.playOnAwake=false;
         tick=Tone("relay",0.13f,340f); alert=Tone("signal",0.45f,83f);
     }
+    void LateUpdate() { if(station!=null) station.Tick(game); }
+    void OnDestroy() { if(station!=null) station.Dispose(); if(tick) Destroy(tick); if(alert) Destroy(alert); }
     static AudioClip Tone(string n,float length,float hz) {
         const int rate=22050; int frames=(int)(length*rate);
         var c=AudioClip.Create(n,frames,1,rate,false); var data=new float[frames];
@@ -33,10 +38,13 @@ public sealed class NightShift : MonoBehaviour {
         var ev=Event.current;
         if(!playing || game.Outcome!=ShiftRules.Ending.Running || ev.type!=EventType.KeyDown) return;
         switch(ev.keyCode) {
-            case KeyCode.W: case KeyCode.UpArrow: Move(0,-1); break;
-            case KeyCode.S: case KeyCode.DownArrow: Move(0,1); break;
-            case KeyCode.A: case KeyCode.LeftArrow: Move(-1,0); break;
-            case KeyCode.D: case KeyCode.RightArrow: Move(1,0); break;
+            case KeyCode.W: case KeyCode.UpArrow: Relative(1,0); break;
+            case KeyCode.S: case KeyCode.DownArrow: Relative(-1,0); break;
+            case KeyCode.A: Relative(0,-1); break;
+            case KeyCode.Q: case KeyCode.LeftArrow: station.Turn(-90); break;
+            case KeyCode.D: Relative(0,1); break;
+            case KeyCode.R: case KeyCode.RightArrow: station.Turn(90); break;
+            case KeyCode.Tab: tactical=!tactical; break;
             case KeyCode.E: Act(); break;
             case KeyCode.Space: Report(game.Wait()); break;
             case KeyCode.Alpha1: game.Tune(0); break;
@@ -47,6 +55,7 @@ public sealed class NightShift : MonoBehaviour {
         }
         ev.Use();
     }
+    void Relative(int forward,int right) { var d=station.Direction(forward,right); Move(d.x,d.y); }
     void Move(int x,int y) { Report(game.Move(x,y)); }
     void Act() { Report(game.Interact()); }
     void Report(string message) {
@@ -57,7 +66,7 @@ public sealed class NightShift : MonoBehaviour {
         if(sound) speaker.PlayOneShot(game.Outcome==ShiftRules.Ending.Running ? tick : alert,0.55f);
     }
     void StartShift() {
-        game.Reset(); playing=true;
+        game.Reset(); station.Reset(); tactical=true; playing=true;
         feed="值班室呼叫：先找任意一个记录盒。不要跟着你听见的第二串脚步。";
     }
     GUIStyle Style(int size,bool bold=false,TextAnchor anchor=TextAnchor.MiddleLeft) {
@@ -98,9 +107,9 @@ public sealed class NightShift : MonoBehaviour {
         Label(35,181,920,50,"地下站早已清空，监控却比你多拍到一个人。",heading,Warm);
         RectFill(32,254,448,182,Panel); RectFill(520,254,448,182,Panel);
         Label(50,271,405,47,"01   巡检员",heading,Pale);
-        Label(50,322,405,91,"只能看见附近。WASD 或方向键移动，E 回收 / 撤离，空格等待一拍。",body,Muted);
+        Label(50,322,405,91,"用手电看走廊。WASD 移动，Q/R 转身，E 回收或撤离，空格等待。",body,Muted);
         Label(538,271,405,47,"02   监控员",heading,Teal);
-        Label(538,322,405,91,"看完整地图和影子的下一步。1 / 2 / 3 调 A / B / C，F 预置干扰（两次）。",body,Muted);
+        Label(538,322,405,91,"看监控和地图。1 / 2 / 3 切换摄像头与频道，F 预置干扰（两次）。",body,Muted);
         Label(34,453,925,73,"按任意顺序取回 A、B、C 三个记录盒，再回到出口按 E。移动、等待和成功回收才消耗电量；调频道不耗电。路线不计现实时间。",body,Pale);
         if(Btn(34,544,272,56,"开始巡检   /   START")) StartShift();
         Label(35,618,920,35,"两人共用一台电脑，建议各看一侧。一个人也能操作。无血腥画面。",tiny,Muted);
@@ -108,16 +117,24 @@ public sealed class NightShift : MonoBehaviour {
     void Board() {
         Label(30,60,460,45,"巡检员 / 手电范围",heading,Pale);
         Label(520,60,450,45,"监控员 / B2 实时画面",heading,Teal);
-        DrawMap(30,110,false); DrawMap(520,110,true);
-        Label(32,421,450,35,"WASD / 方向键　移动　 E　互动　 空格　等待",tiny,Muted);
-        Label(521,419,449,37,"红色「影」是当前位置；黄色「→」是下一格。",tiny,Muted);
+        RectFill(30,110,450,306,Panel); RectFill(520,110,450,306,Panel);
+        GUI.DrawTexture(new Rect(30,110,450,302),station.EyeVideo,ScaleMode.ScaleAndCrop,false);
+        if(tactical) {
+            DrawMap(520,110,true);
+            GUI.DrawTexture(new Rect(843,59,127,46),station.SecurityVideo,ScaleMode.ScaleToFit,false);
+        } else GUI.DrawTexture(new Rect(520,110,450,302),station.SecurityVideo,ScaleMode.ScaleToFit,false);
+        RectFill(251,257,9,1,Muted); RectFill(255,253,1,9,Muted);
+        Label(40,111,150,31,"朝向 "+station.Facing,tiny,Teal);
+        Label(32,421,450,35,"WASD 移动　Q/R 转身　E 互动　空格 等待",tiny,Muted);
+        Label(521,419,323,37,tactical?"红：影子　黄：下一格":"摄像头 "+(char)('A'+game.Selected)+"　/　实时画面",tiny,Muted);
+        if(Btn(848,425,122,26,tactical?"放大监控":"显示地图")) tactical=!tactical;
         bool active=game.Outcome==ShiftRules.Ending.Running;
         GUI.enabled=active;
-        if(Btn(30,463,50,34,"↑")) Move(0,-1);
-        if(Btn(86,463,50,34,"↓")) Move(0,1);
-        if(Btn(142,463,50,34,"←")) Move(-1,0);
-        if(Btn(198,463,50,34,"→")) Move(1,0);
-        if(Btn(254,463,100,34,"互动 E")) Act();
+        if(Btn(30,463,45,34,"↑")) Relative(1,0);
+        if(Btn(79,463,45,34,"↓")) Relative(-1,0);
+        if(Btn(128,463,53,34,"左转")) station.Turn(-90);
+        if(Btn(185,463,53,34,"右转")) station.Turn(90);
+        if(Btn(244,463,110,34,"互动 E")) Act();
         if(Btn(360,463,120,34,"等待 空格")) Report(game.Wait());
         for(int r=0;r<3;r++) if(Btn(520+r*80,463,75,34,(game.Selected==r?"● ":"")+(char)('A'+r))) game.Tune(r);
         if(Btn(762,463,208,34,game.Armed?"干扰已预置":"预置干扰 F · "+game.Charge)) Report(game.Pulse());
@@ -131,7 +148,7 @@ public sealed class NightShift : MonoBehaviour {
         Label(30,579,932,40,feed,body,active?Warm:Red);
         if(!active) Label(30,619,900,43,game.Outcome==ShiftRules.Ending.Escaped?
             "已撤离  /  SIGNAL CLOSED":"巡检中断  /  SIGNAL LOST",heading,game.Outcome==ShiftRules.Ending.Escaped?Teal:Red);
-        else Label(30,631,932,28,"遥测说明：光标叠在一起时，巡检员标记优先显示。灯灭之前，回来。",tiny,Muted);
+        else Label(30,631,932,28,"同屏提示：巡检员看左边，监控员报方向和危险位置。",tiny,Muted);
     }
     void DrawMap(int x0,int y0,bool monitor) {
         const int cell=33;
