@@ -1,7 +1,15 @@
 # 末班巡检 / Last Shift 3D
 Unity 6 低多边形第一人称微恐合作原型 · 同一台电脑 · 无联网和外部美术素材
 
-## 运行
+## 美术漫游（不含剧情和事件）
+在 Unity 6 里打开 `Assets/Scenes/StationArt.unity`，点 Play。这个场景可以走遍地下站、切换三个固定监控，并查看巡检员与没有发光眼睛的怪物模型。
+- WASD 移动，Q/R 左右转身，1/2/3 切监控，Tab 显示或隐藏地图，M 显示或隐藏固定怪物模型。
+- 原地图新增值班室、设备间和绕行通道；立体走廊加入管线、绿灯电箱、警示门框和维护箱。
+- 怪物固定在中央通道（地图红格）。不巡逻、不追玩家。没有拾取、撤离倒计时、对讲机事件或跳吓。巡检员模型在监控里可见，第一人称相机不渲染自己的身体。
+- 两个角色各自是可编辑的程序化低多边形网格，暂不含骨骼或动画。模型在 `Assets/Scripts/StationModels.cs`，布局在 `Assets/Scripts/StationLayout.cs`。
+- 原来带基础玩法的 `LastShift.unity` 仍可单独打开；地图扩展和无事件漫游只应用于 `StationArt.unity`。
+
+## 运行旧玩法原型
 1. 解压。在 Unity Hub 中点「Add / 从磁盘添加」，选带有 Assets、Packages、ProjectSettings 的 ShiftInspection 文件夹。
 2. 推荐 Unity 6000.0.62f1（Unity 6.0 LTS）。等待导入后双击 Assets/Scenes/LastShift.unity。
 3. 点击编辑器上方 Play，再点游戏里的「开始巡检」。如需键盘操作，先点一下 Game 窗口；也可全程点击屏幕按钮。推荐 Game 窗口使用横屏或 Maximize on Play。
