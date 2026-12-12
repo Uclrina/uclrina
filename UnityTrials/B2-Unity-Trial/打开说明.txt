@@ -1,0 +1,9 @@
+《末班巡检》B2 走廊 · Unity 独立测试工程
+
+1. 解压后，在 Unity Hub 中添加 B2-Unity-Trial 文件夹（Assets、Packages、ProjectSettings 所在的目录）。
+2. 使用 Unity 6000.0.62f1 打开。等待资源导入，双击 Assets/Scenes/B2CorridorTrial.unity，按 Play。左边是暖色手电，右边是固定监控。
+3. WASD 移动，Q/E 转向，F 对比滤镜开关，T 开关手电，R 重置机位。Game 窗口也有滤镜、手电和重置按钮。若键盘无效，在 Player Settings 将 Active Input Handling 设为 Input Manager (Old) 或 Both。
+4. 可先用 Tools > Last Shift > Check B2 Corridor Import 检查 FBX、材质槽和着色器，再在 Play 模式看效果。Console 的 B2_CORRIDOR_READY 表示场景已完成初始化；是否正常出画请看 Game 窗口。
+
+这是 Built-in Render Pipeline 的测试工程，不要直接复制测试工程的 Packages 或 ProjectSettings 到主项目。包内保留原版走廊 FBX，运行时套用 Unity 的基础材质和滤镜。移动通过走廊边界限制，不是完整碰撞、剧情或玩法。
+验证状态：FBX 已在 Blender 重导入；Unity 文件引用和压缩包结构已核对。当前没有可用的 Unity Editor，未实际在 Unity 导入、编译或 Play。
