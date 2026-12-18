@@ -1,0 +1,510 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>七层异客 · 末班巡检</title>
+<style>
+*{box-sizing:border-box}body{color:#efe7d2;background:#0c1414;margin:auto;max-width:1480px;padding:2.6vw 4vw 6vw;font:16px/1.7 "Microsoft YaHei",sans-serif}
+a{color:#94d6bd;text-underline-offset:5px}header,nav,footer,.row{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+header,footer{padding:16px 0;border-top:1px solid #35504a}header b{margin-right:auto;letter-spacing:4px}
+h1{font-size:clamp(32px,4.5vw,65px);margin:0;line-height:1.4}h2{font-size:30px;margin:4px 0 16px}
+p,small{color:#b8c8c2}small,.key{color:#ffbc7e}p{margin:8px 0 24px}
+nav{margin:24px 0;gap:6px}button{font:inherit;cursor:pointer;border:1px solid #345249;color:#c3d8d0;background:#132624;padding:9px 14px;border-radius:3px}
+nav button{flex:auto}button[aria-pressed=true],.go{background:#9ae5c5;color:#0e2922}button:hover{border-color:#d1eedc}
+section{display:grid;grid-template-columns:minmax(0,2fr) minmax(285px,1fr);gap:28px;margin-bottom:26px}
+aside{border-top:2px solid #93dbbc;background:#12201f;padding:24px}video,img{display:block;width:100%}video{background:#091210;aspect-ratio:16/9}
+img{margin:17px 0 5px}.row{margin-top:16px}.row a{margin-left:auto}article{margin:24px 0;border:1px solid #3e5b54;padding:22px}
+#result{min-height:30px;color:#ffcf9a;margin:12px 0 0}#answers button{flex:auto}#answers button:disabled{opacity:.7;cursor:default}#answers .correct{background:#9ae5c5;color:#0c231a;opacity:1}
+[hidden]{display:none}footer{gap:22px}button:focus-visible,a:focus-visible{outline:2px solid #ffd07d}
+.pair{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:20px 0 0}.pair img{margin:6px 0}#noteTime{margin:12px 0 0;color:#f2cd96}
+@media(max-width:850px){section,.pair{grid-template-columns:1fr;gap:14px}aside{padding:18px}button{font-size:14px;padding:9px 10px}}
+#steps .row{gap:8px}#steps h2{line-height:1.3}#steps p{margin-bottom:14px}
+#steps .pair{display:grid;margin:8px 0 0;align-items:stretch}#steps aside{min-width:0;padding:20px}
+#steps h3{margin:0 0 7px}#steps small{display:block;letter-spacing:1px;margin-bottom:6px}
+#stepInfo,#sideInfo{margin:18px 0 0!important;min-height:3.5em;color:#e9d6aa}
+#steps button:disabled{opacity:.47}#steps button:focus-visible{outline:2px solid #ffbc7e}
+#patrol .pair{display:grid;align-items:stretch;margin:8px 0 0}
+#patrol aside{min-width:0;padding:20px}#patrol h3{margin:6px 0 10px}
+#patrol button:disabled:not([aria-pressed=true]){opacity:.48;cursor:default}
+#patrol .row{gap:8px}#patrolAnswers{display:grid;grid-template-columns:1fr 1fr}
+#patrolAnswers button{padding:8px 3px}#patrolPhoto{margin:12px 0 0}
+#patrol p{margin:8px 0 12px}#patrolReply{min-height:3.5em}
+@media(max-width:500px){#patrol{padding:12px}#patrol aside{padding:14px}}
+#follow section{margin:0;align-items:stretch}#follow aside{display:flex;flex-direction:column;justify-content:center}
+#follow h2{margin:7px 0 12px;line-height:1.3}#follow p{margin:8px 0}
+#feedFrame{overflow:hidden;align-self:center;background:#070c0c}
+#feedPhoto{position:relative;width:100%;aspect-ratio:16/9}
+#followImage{margin:0}#cameras{position:absolute;right:1.7%;top:12.7%;height:41.8%;width:11.6%;display:grid;grid-template-rows:repeat(7,1fr)}
+#cameras button{padding:0;background:transparent;border:1px solid transparent;min-height:0}
+#cameras button:is(:hover,:focus-visible){border-color:#95edcb;background:#95edcb18;outline:none}
+#followHint{min-height:3.5em;color:#f4d399}
+@media(max-width:600px){#feedFrame{min-width:0}#feedPhoto.pick{width:200%;margin-left:-100%}#follow{padding:12px}}
+</style>
+<header><b>末班巡检</b><a href="先读我.txt">操作说明</a><a href="#signals">手电求援</a><a href="#aid">失神接应</a><a href="#tools">仪表与装备</a><a href="#steps">辨认脚步</a><a href="#patrol">听拐角</a><a href="#follow">跟看队友</a><a href="#crossing">绕开那一格</a><a href="#watch">值守报时</a><button id="series">连续播放七层</button></header>
+<h1>七层异客</h1>
+<p>同一栋楼，六楼要留灯，七楼要等人回头。先听一遍，再试着只凭声音判断队友在哪一层。</p>
+<img src="FieldGuide/lineup.jpg" alt="一至七楼异客的正面造型">
+<small>一楼至七楼　/　Unity 角色近景，使用测试镜头拉近。下方协作练习保留部分旧版实拍。</small>
+<nav id="floors" aria-label="楼层"></nav>
+<section>
+<div><video id="clip" controls playsinline preload="metadata"></video>
+<div class="row"><button id="cue">单听威胁声</button><a id="portrait" target="_blank" rel="noopener">角色近景</a><a id="still">第一人称原图</a><a id="monitor">监控原图</a></div></div>
+<aside aria-live="polite"><small id="place"></small><h2 id="title"></h2>
+<b class="key">现场</b><p id="field"></p><b class="key" id="desk"></b><p id="note"></p></aside>
+</section>
+<article id="steps">
+<h2>脚步从哪边来？</h2>
+<p>先戴上耳机，调低音量。现场能听见附近队友的脚步，隔墙会变轻。切到监控，脚步声会停，画面里的队友仍在走动。</p>
+<div class="pair">
+<aside><small>01　/　听脚下</small><h3>从门厅走到楼顶</h3>
+<div class="row" id="soles"></div>
+<p id="stepInfo" role="status">选一个位置试听。三楼与六楼都是木板，光听材质不能确定楼层。</p></aside>
+<aside><small>02　/　听队友</small><h3>他从你哪一侧经过？</h3>
+<div class="row"><button class="go" id="chooseSide">听一段</button><button id="againSide" disabled>重听</button>
+<button id="leftSide" disabled>← 左侧</button><button id="rightSide" disabled>右侧 →</button></div>
+<p id="sideInfo" role="status">听完再选方向。若总听成相反的一边，检查耳机左右和系统单声道设置。</p></aside>
+</div>
+<p style="margin:16px 0 0">片段取自 Unity 双声道录音。练习时单独保留脚步，最后一段「异客靠近」带有环境声。使用外放时，麦克风可能收到扬声器的声音。</p>
+</article>
+<article id="patrol">
+<h2>拐角那头，一声刮擦</h2>
+<p>无脸影子只有在监控里才看得见。现场的手电会暗一下。听声时先分辨哪个路口传来响动，再请值守员确认。</p>
+<div class="pair">
+<aside>
+<small>01　/　同一处门厅</small>
+<img id="patrolPhoto" src="FieldGuide/ShadowField.jpg" alt="巡检员在一楼门厅看到空走廊" width="1280" style="height:auto;aspect-ratio:16/9">
+<div class="row"><button id="patrolView" aria-pressed="false">切到监控</button></div>
+<p>影子停在同一格。你能看见它站在门框的哪一侧吗？</p>
+</aside>
+<aside>
+<small>02　/　四段耳机练习</small>
+<h3>刮擦声从哪儿传来？</h3>
+<p>用双声道耳机，先调低音量。这四段从不同位置录制。听到金属回声就选楼梯，转身时声音会换边。</p>
+<div class="row"><button id="patrolPlay" class="go">开始试听</button><button id="patrolReplay" disabled>重听</button></div>
+<div class="row" id="patrolAnswers"><button disabled>左侧拐角</button><button disabled>右侧拐角</button><button disabled>转身换边</button><button disabled>楼梯回响</button></div>
+<p id="patrolReply" role="status" style="margin-top:16px;color:#ffcf9a">四段声音都来自游戏。可以重复听，答对再换下一段。</p>
+</aside>
+</div>
+<div class="row"><button id="patrolMix">带上楼道环境声再听</button><span id="patrolNote" role="status">楼梯另一头也可能有危险。先退回有岔路的位置。</span></div>
+</article>
+<article id="follow">
+<section>
+<div id="feedFrame"><div id="feedPhoto" class="pick">
+<img id="followImage" alt="值守员画面，右侧机位从下至上对应一楼至七楼">
+<div id="cameras" role="group" aria-label="选择机位"></div>
+</div></div>
+<aside><small id="roundNo"></small><h2>队友在哪一层？</h2>
+<p>你在看配电柜，另一位巡检员正走近异客。找右侧人形旁的青色灯，点那一排。机位从下往上数。</p>
+<p id="followHint" role="status"></p>
+<div class="row"><button class="go" id="jump">R　跟看</button><button id="repeatFeed">再看一次</button><a href="#watch">对照现场</a></div>
+</aside></section>
+</article>
+<article id="crossing">
+<section>
+<div>
+<a id="crossZoom" href="FieldGuide/walker-0-before-ui.jpg" target="_blank" rel="noopener"><img id="crossImage" width="1280" style="aspect-ratio:16/9;margin:0" src="FieldGuide/walker-0-before-ui.jpg" alt="一楼入口的现场地图"></a>
+<div class="row" id="crossStages"><button>原路</button><button>值守落笔</button><button>现场改道</button><button>八秒后</button></div>
+</div>
+<aside><small>双人实机　/　一楼门厅</small>
+<h2>绕开那一格</h2>
+<p id="crossHint" role="status"></p>
+<p>队友刚提醒你当心前面的走廊。八秒过去，红叉灭了。现在能走吗？</p>
+<div class="row"><button id="crossGo">直接通过</button><button id="crossAsk">先问值守员</button></div>
+<p id="crossReply" role="status" class="key"></p>
+</aside></section>
+</article>
+<article id="watch">
+<small>双人联机实录　/　种子 317493</small><h2>什么时候该关灯？</h2>
+<p>右侧人形旁的彩灯对应靠近异客的队友。点击人形，或按 R 切到双黄线标出的机位。正在对表时先按 Q 断开。队友可能还在镜头外，选中该层后他就能在左下角看见摄像机。</p>
+<p>黄灯从三格减到一格，最长提前 1.2 秒报时。红色长条表示动作正在发生，摄像机本身变红才表示本层有人受到异客威胁。</p>
+<div class="row" id="case"></div>
+<div class="row" id="moment"></div>
+<section class="pair">
+<div><small>值守员　/　右侧机位</small><a id="deskZoom"><img id="deskShot" alt="监控画面，点击放大"></a></div>
+<div><small>巡检员　/　左下角状态灯</small><a id="fieldZoom"><img id="fieldShot" alt="现场画面，点击放大"></a></div>
+</section>
+<p id="noteTime" aria-live="polite"></p>
+<div class="row"><button id="chime">试听报时双音</button><small>两端画面按服务端时刻配对，点击图片可查看原图。</small></div>
+</article>
+<article>
+<small>声音练习　/　七次遭遇</small><h2>听见了哪一层？</h2>
+<p>先调低设备音量。每层只考一次，答完可重听。练习不使用麦克风，也不记录个人数据。</p>
+<div class="row"><button class="go" id="next">开始练习</button><button id="replay" hidden>重听</button><span id="score"></span></div>
+<div class="row" id="answers"></div><p id="result" role="status"></p></article>
+<article id="signals">
+<small>双人演练　/　无声联络</small>
+<h2>看懂队友的手电信号</h2>
+<p>同一局的两端实拍。点开原图，注意值守员右侧的手电标志和现场画面上方的提示。</p>
+<div class="row" id="phases"><button>01　请求</button><button>02　回信</button><button>03　再出发</button><button>04　回撤</button></div>
+<section class="pair">
+<div><small>值守员　/　机位与回信</small><a id="baseZoom"><img id="basePic" alt="值班台实机画面"></a></div>
+<div><small>巡检员　/　手电与提示</small><a id="callerZoom"><img id="callerPic" alt="现场实机画面"></a></div>
+</section>
+<h3 id="scenario"></h3><div class="row" id="options"></div><p id="reply" role="status"></p>
+<div class="row"><button id="holdSound">听「停」的低音</button><button id="advanceSound">听「走」的两声短音</button><button id="retreatSound">听「撤」的三声下降音</button><small>实机录音　/　遇险时会自动变轻</small></div>
+</article>
+<article id="aid">
+<small>一楼邮箱　/　两端联机实拍</small>
+<h2>灯亮到哪一步才能走？</h2>
+<p>左边的队友在邮箱前失神。右边的值守员离台接应，中途走开了一次。听左边队员耳中的弹簧复位声，留意右边灯罩的顶灯。</p>
+<video id="aidClip" style="aspect-ratio:32/9" controls playsinline preload="metadata" src="FieldGuide/Rescue.mp4"></video>
+<div class="row"><button id="leaveAid">三段黄灯亮齐就走</button><button id="stayAid">等顶灯也变绿</button><button id="againAid">重看接应</button></div>
+<p id="aidReply" role="status">到同格或同层相邻且相通的位置，连续守满 2.4 秒。面向相邻队友时，空着的右手会招呼他。</p>
+<p>获救后听见自己吸气，左下角眼睛下方多出五段绿灯。每段约一秒，剩最后一秒会变黄。只有刚起身的人暂时不会损失理智。接应的人还在冒险，尽快结伴撤离。</p>
+</article>
+<article id="home">
+<small>交班练习　/　最后一盏灯</small>
+<h2>三箱齐了，谁还在楼里？</h2>
+<p>听到下行双音，现场沿青灯返回一楼入口绿线。看电视机顶上的灯，色条和队友背包一一对应。点图可放大。</p>
+<section class="pair">
+<div><small>值班台　/　归队灯</small><a id="rollZoom" href="FieldGuide/Out.jpg"><img id="rollPic" src="FieldGuide/Out.jpg" alt="值班台归队灯"></a></div>
+<div><small>监控　/　顶部色标</small><a href="FieldGuide/Escort.jpg"><img src="FieldGuide/Escort.jpg" alt="顶端带白线的人形正在跟看"></a></div>
+</section>
+<div class="row"><button id="recallTone">听返程信号</button><button id="escort">等队友回来</button><button id="early">长按 F 提前交班</button><button id="retryRoll">重看</button></div>
+<p id="closing" role="status">黄灯还在外面，红灯需要接应。想让所有人都回来，该怎么做？</p>
+</article>
+<article id="tools">
+<small>器材实操　/　画面来自固定输入测试</small><h2>看监控能帮上什么忙？</h2>
+<section>
+<video id="serviceClip" controls muted playsinline preload="metadata" src="FieldGuide/Technician.mp4"></video>
+<aside><b class="key">1–3 号检修镜头</b>
+<p>有人检修时按 Q 对表。配电柜会指示建议刻度，泵房松手后泄压变慢，继电器提示下一键。切镜或离台会断开。</p>
+<p>看柜子两侧的蓝灯确认接通。设备下方出现绿勾，代表已收回这份记录。三箱齐了，点监控上方的人形跟看队友返程。人齐后退出监控，按 F 交班。</p></aside>
+</section>
+<section class="pair">
+<aside><b class="key">4–0 号楼层镜头</b><p>只有监控能看见影子。选中楼层可给附近队员报时，按 G 引路。Q 示意停，F 示意走，H 提醒原路回撤。只在当前楼层发送，不能压制异客。镜头外仍有盲区。</p></aside>
+<aside><b class="key">手电和对讲机</b><p>T 开关手电。六楼留灯，七楼新娘回头前关灯。出安全区后，朝墙右键打强光求援。按 Esc 选择队内语音，按住 B 通话，V 只做动作。三楼尽量少说话。</p></aside>
+</section>
+</article>
+<p>现场按 B 实际发言可能引来异客。另开「持续听声」后，松开 B 也会检测现场声音。监控只能观察与协作，无法压制异客。影子只在监控中显形。</p>
+<p>Unity Windows 测试端 · 317493。短片按脚本设置机位与遭遇状态，跳过步行。威胁音按触发帧重新合成，单听按钮播放完整三秒原声。</p>
+<footer><a href="FieldGuide/Soundtrack.wav">氛围音乐</a><a href="#floors">回到楼层选择</a></footer>
+<audio id="sound" preload="none"></audio>
+<script>
+const $=id=>document.getElementById(id)
+;(()=>{
+ const receiver=new Audio()
+ $('sound').addEventListener('play',()=>{receiver.pause();$('aidClip').pause();$('serviceClip').pause()})
+ function hear(name){
+   receiver.src='FieldGuide/'+name+'.wav'
+   receiver.play().catch(e=>{
+     if(e.name==='AbortError')return
+     const home=name==='Recall'||name==='Bell'
+     $(home?'closing':'reply').textContent='声音未播放，请确认浏览器允许本地音频，并保留 FieldGuide 文件夹。'
+   })
+ }
+ $('holdSound').onclick=()=>hear('Hold')
+ $('advanceSound').onclick=()=>hear('Advance')
+ $('retreatSound').onclick=()=>hear('Retreat')
+ $('leaveAid').onclick=()=>$('aidReply').textContent='还差一点。三段亮齐时顶灯还是红色。最后一个人离开，弹簧就会复位，回来要重新计时。'
+ $('stayAid').onclick=()=>$('aidReply').textContent='答对了。整灯变绿，听到确认音，队友恢复行动。转头和通话都不会打断接应。'
+ $('againAid').onclick=()=>{
+   const clip=$('aidClip')
+   clip.currentTime=0
+   clip.play().catch(()=>{$('aidReply').textContent='请用视频上的播放键重看。'})
+ }
+ $('aidClip').onplay=()=>{receiver.pause();$('clip').pause();$('serviceClip').pause()}
+ const initial=$('closing').textContent
+ function roll(back,message){
+   receiver.pause()
+   $('rollZoom').href=$('rollPic').src='FieldGuide/'+(back?'Back':'Out')+'.jpg'
+   $('closing').textContent=message
+ }
+ $('recallTone').onclick=()=>hear('Recall')
+ $('retryRoll').onclick=()=>roll(false,initial)
+ $('escort').onclick=()=>{
+   roll(true,'点监控顶端的人形，镜头会跟着队友换层。手动切镜即可解除。听，最后一位队友回来了。灯全绿后，退出监控，在蓝格按 F 交班。')
+   hear('Bell')
+ }
+ $('early').onclick=()=>roll(false,'记录能归档，但有人还在楼里。实战中长按两秒才会提前交班，松手可以取消。试试等队友回来。')
+ const rounds=[
+  ['call','值守员看见一楼亮起手电图标，该怎么办？',['切入请求楼层','用闪光赶走异客'],0,'点亮起的手电图标即可切到该层。也可按 R 跟看双黄线标出的机位。已有队友遇险时，双黄线可能指向别处。'],
+  ['wait','现场画面上方出现橙色双杠，是什么意思？',['机位已经断开','值守员建议停一下'],1,'值守员在楼层镜头按了 Q。现场仍能移动，留心身边的危险。检修镜头的 Q 用来对表。'],
+  ['proceed','看到绿色双箭头，能确定走廊安全了吗？',['还得自己观察','现在不会遇险'],0,'值守员按 F 示意走。机位看不到所有角落。回信持续三秒，异客和影子照常行动。'],
+  ['retreat','听到三声下降音，紫灯指向哪儿？',['刚走过的路','最近的安全区'],0,'值守员按 H 提醒回撤。紫灯最多指回三步，偏离就熄灭。红色救援路线优先，原路也可能有危险。']
+ ]
+ function choose(i){
+  const [name,question,answers,correct,why]=rounds[i]
+  for(const [which,role] of [['base','lookout'],['caller','caller']]){
+   const path='FieldGuide/'+role+'-'+name+'.jpg'
+   $(which+'Pic').src=path
+   $(which+'Zoom').href=path
+  }
+  Array.from($('phases').children).forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
+  $('scenario').textContent=question
+  $('reply').textContent=''
+  $('options').replaceChildren(...answers.map((txt,j)=>{
+   const b=document.createElement('button')
+   b.textContent=txt
+   b.onclick=()=>{
+    $('reply').textContent=(j===correct?'答对了。':'再看一眼图标。')+why
+    Array.from($('options').children).forEach((el,k)=>el.classList.toggle('go',correct===k))
+   }
+   return b
+  }))
+ }
+ Array.from($('phases').children).forEach((b,i)=>b.onclick=()=>choose(i))
+ choose(0)
+})()
+const guide=[
+['巡夜僵尸','旧城门厅','两格内小心起跳。说话可能引它前冲。强光照中后，起跳前约 0.6 秒会亮红边。','看它何时落地，提醒队友趁间隔通过。'],
+['回看者','隔离病区','三格内一直危险。用强光照它一秒后，它会回望，第四格的照射者也可能遇险。','普通画面会错位。按 Z 放大辨认，提醒队友绕行。'],
+['九尾狐','深宅内院','三格内的说话声可能引来狐影。强光会映出两侧虚影，中间是真身。','按 C 切负片辨认本体。告诉队友保持安静。'],
+['泵井八足','老泵房','靠近一格就有危险。强光照中约 0.8 秒后可能扑击，两格内也会受影响。它还会循声扑来。','在低机位看前肢动作，提前让队友后退。'],
+['末场小丑','停演剧场','三格内慢走、保持安静。第一次强光会让它略微抬手，同一人五秒内再照会引它伸手。','盯住没拿气球的那只手。它向前伸时，提醒队友停跑、别出声，也别再照。'],
+['叩门鹿','山间木屋','两格内熄灯就可能现身。保持手电常亮，用强光观察骨架的冷色轮廓。','鹿角下的人脸会俯下来，胸前悬挂的颌骨跟着晃动。看见它伸爪，提醒队友检查手电。'],
+['封嘴新娘','屋顶喜堂','红盖头下只露出缝住的嘴。回头间隔会变，两格内亮灯会有危险，强光可能让她提前转头。','盯住她的背影。黄灯开始倒数时就通知队友关灯或退开。']
+]
+const clip=$('clip'),sound=$('sound')
+;(()=>{
+ const frames=[
+  ['walker-0-before-ui','看右上角地图。你站在左上角，值守员按 G 标了目的地，黄线从你面前的信箱经过。'],
+  ['guide-0-warning-ui','值守员按 4 看一楼，再按 Tab。点队友右边一格，听两笔擦写声。叉在哪由人判断，全队同时只能画一个。'],
+  ['walker-0-detour-ui','同一个目的地，黄线现在通往楼梯。绕路得从另一头下楼。你也可以在入口等回信。'],
+  ['walker-0-clear-ui','红叉到时消失。值守员也可以在原楼层再点一次撤销。黄标只留六秒，这时也已经熄灭。']
+ ]
+ const buttons=[...$('crossStages').children]
+ function showCross(i) {
+  const [name,note]=frames[i]
+  $('crossZoom').href=$('crossImage').src='FieldGuide/'+name+'.jpg'
+  $('crossImage').alt=buttons[i].textContent+'，'+note
+  $('crossHint').textContent=note
+  buttons.forEach((b,n)=>b.setAttribute('aria-pressed',i===n))
+  if(i===1) {
+   clip.onended=null
+   clip.pause()
+   sound.src='FieldGuide/FoleyChalk.wav'
+   sound.play().catch(e=>{if(e.name!=='AbortError')$('crossHint').textContent+=' 请检查本地音频。'})
+  }
+ }
+ buttons.forEach((b,n)=>b.onclick=()=>showCross(n))
+ $('crossGo').onclick=()=>$('crossReply').textContent='红叉只会计时，走廊里可能还有东西。'
+ $('crossAsk').onclick=()=>$('crossReply').textContent='对。请队友再看一眼。遇到监控盲区，自己也要听脚步和刮擦声。'
+ showCross(0)
+})()
+sound.volume=.48
+clip.volume=.48
+function play(i){
+ clip.onended=null
+ clip.pause();sound.src='FieldGuide/floor'+(i+1)+'.wav'
+ sound.play().catch(()=>{$('result').textContent='未能播放，请确认浏览器允许本地音频。'})
+}
+clip.onplay=()=>sound.pause()
+;(()=>{
+ const image=$('patrolPhoto'),view=$('patrolView'),reply=$('patrolReply')
+ const play=$('patrolPlay'),again=$('patrolReplay'),buttons=[...$('patrolAnswers').children]
+ const clips=['Left','Right','Turn','Stairs']
+ const notes=['左侧的开口传来刮擦。','右侧通道先传来响动。','巡检员原地转身，声音从右边移到左边。','听见第二声带金属尾音的回响，留意相连的楼梯。']
+ let deck=[],pick=-1,solved=false,serial=0
+ view.onclick=()=>{
+   const monitor=view.getAttribute('aria-pressed')==='false'
+   view.setAttribute('aria-pressed',String(monitor))
+   view.textContent=monitor?'回到现场':'切到监控'
+   image.src=monitor?'FieldGuide/ShadowDesk.jpg':'FieldGuide/ShadowField.jpg'
+   image.alt=monitor?'一楼监控里，影子站在门框左侧':'巡检员在一楼门厅看到空走廊'
+ }
+ function listen(name,feedback){
+   const n=++serial
+   clip.onended=null;clip.pause()
+   sound.src='FieldGuide/Shadow'+name+'.wav'
+   sound.play().catch(e=>{
+     if(n===serial && e.name!=='AbortError')feedback.textContent='播放失败，请保留手册旁的 FieldGuide 文件夹，再点重听。'
+   })
+ }
+ function replay(){
+   if(!solved)reply.textContent='第 '+(4-deck.length)+' 段，共 4 段。听听响声最先从哪儿来。'
+   listen(clips[pick],reply)
+ }
+ play.onclick=()=>{
+   if(!deck.length)deck=[0,1,2,3]
+   pick=deck.splice(Math.floor(Math.random()*deck.length),1)[0]
+   solved=false
+   buttons.forEach(b=>{b.disabled=false;b.removeAttribute('aria-pressed')})
+   play.disabled=true;again.disabled=false
+   replay()
+ }
+ again.onclick=replay
+ buttons.forEach((button,i)=>button.onclick=()=>{
+   if(i!==pick){reply.textContent='再听一遍。注意左右音量有没有交换，尾音里有没有金属共鸣。';return}
+   solved=true
+   buttons.forEach(b=>b.disabled=true)
+   button.setAttribute('aria-pressed','true')
+   reply.textContent=(deck.length?'答对了。':'四段都辨认出来了。')+notes[i]
+   play.textContent=deck.length?'下一段':'再练一轮'
+   play.disabled=false
+ })
+ $('patrolMix').onclick=()=>{
+   $('patrolNote').textContent='右侧传来楼梯的金属回声，刮擦过去后，背景里的低鸣又会浮上来。'
+   listen('Hall',$('patrolNote'))
+ }
+})()
+const soles=[
+ [0,'门厅瓷砖','听鞋跟落地后的一点脆响。二楼留观区也铺了瓷砖。'],
+ [1,'木板冲刺','落脚更密，木板会在鞋底离开后短暂共鸣。'],
+ [2,'水房积水','留意鞋底踩过积水后散开的小水声。'],
+ [3,'旧地毯','五楼地毯会吸掉一些高频，脚步更闷。'],
+ [4,'露台水泥','水泥地有细碎的沙砾声。楼梯踏步也是混凝土。'],
+ [5,'楼梯','这一段从一楼上二楼。楼梯较长，能听见一串连续的脚步。'],
+ [9,'异客靠近','一楼的异客起跳时，巡检靴的声音会自动变轻。听低沉的双响。']
+]
+let side=-1
+function disableAnswers(value){
+ $('leftSide').disabled=value
+ $('rightSide').disabled=value
+}
+function sampleSole(i,target){
+ clip.onended=null;clip.pause()
+ sound.src='FieldGuide/Boot'+i+'.wav'
+ sound.play().catch(e=>{if(e.name!=='AbortError')$(target).textContent='播放失败，请检查手册旁的 FieldGuide 文件夹。'})
+}
+soles.forEach(([id,label,detail])=>{
+ const b=document.createElement('button')
+ b.textContent=label
+ b.onclick=()=>{
+   Array.from($('soles').children).forEach(x=>x.setAttribute('aria-pressed',x===b))
+   $('stepInfo').textContent=detail
+   sampleSole(id,'stepInfo')
+ }
+ $('soles').append(b)
+})
+$('chooseSide').onclick=()=>{
+ side=Math.random()<.5?0:1
+ $('chooseSide').textContent='换一段'
+ $('againSide').disabled=false
+ $('sideInfo').textContent='留意声音最清楚的一侧。'
+ disableAnswers(false)
+ sampleSole(6+side,'sideInfo')
+}
+$('againSide').onclick=()=>sampleSole(6+side,'sideInfo')
+;['leftSide','rightSide'].forEach((id,i)=>{
+ $(id).onclick=()=>{
+   disableAnswers(true)
+   $('sideInfo').textContent=(i===side?'方向正确。':'再听一次。')+'队友从'+(side?'右':'左')+'侧经过。可以转身确认，也可以请值守员指路。'
+ }
+})
+const scenes=['七楼 · 亮灯','七楼 · 关灯','四楼 · 距离两格','一楼 · 等起跳']
+const routes=[
+ [4,2,'泵房的八足正要扑击。提醒队友离开水泵旁的通道。'],
+ [1,3,'门厅的僵尸正要起跳。提醒队友先退到两格以外。'],
+ [7,1,'喜堂的新娘就要回头。提醒队友按 T 关灯，等红条熄灭。']
+]
+let roundIndex=0,switched=false
+function prepareFeed(){
+ switched=false
+ $('roundNo').textContent='值守练习　/　0'+(roundIndex+1)+'　共 03 处'
+ $('feedPhoto').classList.add('pick')
+ $('followImage').src='FieldGuide/follow'+routes[roundIndex][0]+'.jpg'
+ $('cameras').style.display='grid'
+ $('followHint').textContent='也可以按 R，切到双黄线标记的机位。'
+ $('jump').textContent='R　跟看'
+}
+function followFloor(floor){
+ const [target,take,clue]=routes[roundIndex]
+ if(switched)return
+ if(floor!==target){
+   $('followHint').textContent='你选了'+floor+'楼。看看哪层有两条短黄线，再试一次。'
+   return
+ }
+ switched=true
+ $('cameras').style.display='none'
+ $('feedPhoto').classList.remove('pick')
+ $('followImage').src='FieldGuide/watch'+take+'-0-desk.jpg'
+ $('followHint').textContent='已切到'+floor+'楼。'+clue
+ $('jump').textContent=roundIndex===routes.length-1?'再练一轮':'下一处'
+ $('jump').focus({preventScroll:true})
+ scene=take
+ step=0
+ example()
+}
+for(let i=7;i>0;i--){
+ const btn=document.createElement('button')
+ btn.setAttribute('aria-label','切到'+i+'楼')
+ btn.onclick=()=>followFloor(i)
+ $('cameras').appendChild(btn)
+}
+$('jump').onclick=()=>{
+ if(!switched)return followFloor(routes[roundIndex][0])
+ roundIndex=(roundIndex+1)%routes.length
+ prepareFeed()
+}
+$('repeatFeed').onclick=prepareFeed
+document.addEventListener('keydown',e=>{
+ if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||e.code!=='KeyR'||switched)return
+ const box=$('follow').getBoundingClientRect()
+ if(box.top<innerHeight*.5&&box.bottom>innerHeight*.5) followFloor(routes[roundIndex][0])
+})
+prepareFeed()
+const hints=['新娘回头会看见手电。留意现场的摄像机有没有变红。','队友看到倒计时就关灯。新娘仍会回头，现场摄像机保持青色。','前腿抬起后，扑击会够到第二格。第一格始终有危险。','符纸扬起后僵尸起跳。等它落地，再通过两格内的走廊。']
+let scene=0,step=0
+function example(){
+ for(const seat of ['desk','field']){
+  const file='FieldGuide/watch'+scene+'-'+step+'-'+seat+'.jpg'
+  $(seat+'Shot').src=file
+  $(seat+'Zoom').href=file
+ }
+ $('noteTime').textContent=hints[scene]
+ for(const [id,n] of [['case',scene],['moment',step]])
+  Array.from($(id).children).forEach((b,i)=>b.setAttribute('aria-pressed',i===n))
+}
+for(const [key,choices] of [['case',scenes],['moment',['提前 0.8 秒','提前 0.2 秒','动作后 1 秒']]])
+ choices.forEach((name,i)=>{
+  const b=document.createElement('button')
+  b.textContent=name
+  b.onclick=()=>{if(key==='case')scene=i;else step=i;example()}
+  $(key).append(b)
+ })
+$('chime').onclick=()=>{
+ clip.pause()
+ sound.src='FieldGuide/Chime.wav'
+ sound.play().catch(()=>$('noteTime').textContent='请检查手册旁的 FieldGuide 文件夹。')
+}
+example()
+function show(i){
+ clip.onended=null
+ sound.pause();clip.pause()
+ const n=i+1,stem='FieldGuide/'+n
+ const [name,place,field,note]=guide[i]
+ $('title').textContent=name;$('place').textContent=n+'F　/　'+place
+ $('field').textContent=field;$('note').textContent=note;$('desk').textContent='监控　·　按 '+((i+4)%10)
+ $('still').href=clip.poster=stem+'eye.jpg';$('monitor').href=stem+'feed.jpg'
+ $('portrait').href=stem+'portrait.jpg'
+ clip.src='FieldGuide/floor'+n+'.mp4'
+ $('cue').onclick=()=>play(i)
+ Array.from($('floors').children).forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
+}
+guide.forEach(([name],i)=>{
+ const b=document.createElement('button');b.textContent=(i+1)+'F　'+name;b.onclick=()=>show(i);$('floors').append(b)
+})
+show(0)
+function series(i){
+ show(i)
+ if(i<guide.length-1)clip.onended=()=>series(i+1)
+ clip.play().catch(()=>{})
+}
+$('series').onclick=()=>{
+ $('floors').scrollIntoView({block:'start'})
+ series(0)
+}
+let order=[],round=0,correct=0,current
+$('next').onclick=()=>{
+ if(!order.length){
+  order=guide.map((_,i)=>i)
+  for(let i=order.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[order[i],order[j]]=[order[j],order[i]]}
+  correct=round=0
+ }
+ current=order.pop();round++
+ $('next').hidden=true;$('replay').hidden=false;$('answers').replaceChildren();$('result').textContent=''
+ $('score').textContent=round+' / 7'
+ guide.forEach(([name],i)=>{
+   const b=document.createElement('button');b.textContent=(i+1)+'F　'+name
+   b.onclick=()=>{
+    if(i===current)correct++
+    for(const option of $('answers').children)option.disabled=true
+    $('answers').children[current].className='correct'
+    $('result').textContent=(i===current?'答对了。':'这次是 '+(current+1)+'F '+guide[current][0]+'。')+guide[current][3]
+    $('score').textContent='答对 '+correct+' / '+round
+    $('next').hidden=false;$('next').textContent=order.length?'下一段':'再练一轮'
+   }
+   $('answers').append(b)
+ })
+ play(current)
+}
+$('replay').onclick=()=>play(current)
+</script></html>

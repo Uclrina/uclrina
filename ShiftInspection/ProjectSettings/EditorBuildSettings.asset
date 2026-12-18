@@ -6,9 +6,6 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/Scenes/LastShift.unity
-    guid: ae30c7980d994436bd8d293865c0e504
-  - enabled: 1
     path: Assets/Scenes/StationArt.unity
     guid: 14f02f7182e6611024a830f32a68c2f5
   m_configObjects: {}

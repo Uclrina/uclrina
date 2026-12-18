@@ -1,0 +1,11 @@
+# Local build products, diagnostics and credentials
+__pycache__/
+*.py[cod]
+*.pfx
+*.p12
+*.key
+*.pem
+.env
+.env.*
+*.blend[0-9]
+
