@@ -95,7 +95,7 @@ internal sealed partial class StationMultiplayerMenu {
     internal void Draw(StationSession session,Font font,Font mono,float scale,Vector2 offset,int storiesReady=0) {
         if(title==null) PrepareStyles(font,mono);
         var screen=new Rect(0,0,Screen.width,Screen.height);
-        PaintLanding(screen);
+        PaintLanding(screen,session.Phase==StationSessionPhase.Offline && !joining && !manual && !preferencesOpen && !Practicing);
         if(session.Phase!=StationSessionPhase.Offline || joining || preferencesOpen || manual || Practicing)
             Fill(screen,new Color(.013f,.02f,.022f,.48f));
         var previous=GUI.matrix;

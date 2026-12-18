@@ -11,7 +11,7 @@ public static class BuildShift {
         int i=Array.IndexOf(args,"-shiftOutput");
         if(i<0 || i+1>=args.Length) throw new ArgumentException("-shiftOutput is required");
         PlayerSettings.productName="末班巡检";
-        PlayerSettings.bundleVersion="0.4.1";
+        PlayerSettings.bundleVersion="0.4.2";
         PlayerSettings.companyName="Last Shift";
         PlayerSettings.defaultScreenWidth=1280;
         PlayerSettings.defaultScreenHeight=720;

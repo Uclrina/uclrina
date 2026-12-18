@@ -1,5 +1,11 @@
 # 《末班巡检》开发进展与优化计划
 
+## 破碎监控主界面 [0.4.2](https://github.com/Uclrina/uclrina/releases/tag/v0.4.2) · 2026-12-18
+
+基于 0.4.1 的界面改动。主界面游戏名仅显示 LAST SHIFT，使用自绘窄体大写字标，去掉中文名与夜勤印章。字标叠加残墨和朱红错印，当前选项用磨损的红色笔刷标识。主画面右侧为碎裂的监控屏，碎片折射、裂边反光和短暂的信号错位由 StationLanding.shader 绘制。进入组队、设置或手册后降低背景干扰。未改变联机协议或局内镜头。
+
+在仓库根目录执行 `node ArtAssets/Folklore/fracture.mjs` 重新生成 StationGlass 和 StationInk 两张贴图，脚本使用 Node.js 24 内置模块。StationGlass 保存位移和亮度数据，导入时须关闭 sRGB 和压缩。Windows Unity 诊断构建已核对 1280×720 下的主界面、不同选中项和加入房间页。
+
 ## 连续移动、渐进遭遇与主界面 0.4.1 · 2026-12-18
 
 [下载 0.4.1 试玩包与专服](https://github.com/Uclrina/uclrina/releases/tag/v0.4.1)

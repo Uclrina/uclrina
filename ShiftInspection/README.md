@@ -1,6 +1,6 @@
-# 末班巡检 / Last Shift 3D
+# LAST SHIFT
 
-0.4.1 使用协议 v4。客户端和专服请配套更新。WASD 按镜头朝向连续移动，松键即停，楼梯中途也可折返。Q、R 快转，鼠标直接控制视角。巡检区的异客随探索逐层出现。
+[0.4.2](https://github.com/Uclrina/uclrina/releases/tag/v0.4.2) 使用协议 v4，更新英文标题和碎屏主菜单。客户端和专服请配套更新。WASD 按镜头朝向连续移动，松键即停，楼梯中途也可折返。Q、R 快转，鼠标直接控制视角。巡检区的异客随探索逐层出现。
 
 [多房间与 TLS 配置](../server/README.md) · [增量同步和 Opus 帧格式](Docs/StationTcpProtocol.md)
 

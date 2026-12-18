@@ -1,8 +1,8 @@
-# 末班巡检 · Last Shift
+# LAST SHIFT
 
 2–8 人合作巡检。七层居民楼每局重新布局，现场人员带手电和对讲机，值守员通过监控引路。影子仅在监控里可见。
 
-**0.4.0 · 联机协议 v4**　[下载 Windows 试玩包与独立服务端](https://github.com/Uclrina/uclrina/releases/tag/v0.4.0)
+**0.4.2 · 联机协议 v4**　[下载 Windows 试玩包与独立服务端](https://github.com/Uclrina/uclrina/releases/tag/v0.4.2)
 
 解压 Windows 整包，运行 LastShift.exe。可先点「班前试机」。局域网开房后复制地址，其他玩家使用同版客户端加入。普通房间限可信网络。TLS 专服与多房间部署见[服务端说明](server/README.md)。
 
