@@ -100,6 +100,11 @@ internal sealed partial class Station3D {
     readonly bool[] tracked=new bool[StationLayout.Floors];
 
     internal void SetWatch(StationWatch state,int coverage=0,StationPlayer[] players=null) {
+        // Telegraph the first arrival once, without replaying it on late join.
+        if(watch!=null && state!=null && players!=null && (state.signs&~watch.signs)!=0 && previous>=0) {
+            int here=StationLayout.Floor(previous);
+            if(state.Warning(here) && !watch.Warning(here)) PlayHardware(4,.38f,.23f);
+        }
         watch=state;
         int changed=coverage^watchedFloors;
         for(int i=0;i<StationLayout.Floors;i++)
@@ -199,8 +204,8 @@ internal sealed partial class Station3D {
         int lens=channel-3;
         int action=lens<0?0:Optics;
         shutterTime=Mathf.Max(0,shutterTime-dt);
-        if(lens==2 && action!=NightWatch.Negative) action=5; // fox echoes
-        if(lens==NightWatch.Watcher && action==0) action=6; // unstable tracking
+        if(lens==2 && watch?.Appeared(lens)==true && action!=NightWatch.Negative) action=5; // fox echoes
+        if(lens==NightWatch.Watcher && watch?.Appeared(lens)==true && action==0) action=6; // unstable tracking
         feed.SetLens(shutterTime>0?NightWatch.Shutter:action,flashTime/.18f);
         cctv.fieldOfView=lens<0?76:Optics==NightWatch.Zoom?29:lens>=4 || lens==NightWatch.Watcher?54:48;
         if(lens<0) {
@@ -227,7 +232,9 @@ internal sealed partial class Station3D {
             bool responding=lit || answer;
             bool visible=monitor || (StationLayout.Floor(player)==i && (i==0 || i==3 || i==NightWatch.Watcher || triggered || (nearby && responding)) &&
                 (haunts[i]-shown+Vector3.up*1.57f).sqrMagnitude>.86f);
-            visible&=watch!=null;
+            visible&=watch!=null && watch.Appeared(i);
+            if(!monitor && watch!=null && watch.phased && i==0)
+                visible&=range>=0 && range<=4 && !StationLayout.IsShelter(player);
             if(visible!=actor.gameObject.activeSelf) actor.gameObject.SetActive(visible);
             if(!visible) {tracked[i]=false;continue;}
             var stance=responses[i];

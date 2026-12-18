@@ -42,7 +42,7 @@ internal sealed partial class Station3D {
     internal bool Watching(int i) => (watchedFloors & (1<<i))!=0;
     internal bool FloorAlert(int i) => watch!=null && watch.Danger(i);
     internal bool InReach(int tile) {
-        if(StationLayout.IsShelter(tile)) return false;
+        if(StationLayout.IsShelter(tile) || watch?.Hunting(StationLayout.Floor(tile))!=true) return false;
         int floor=StationLayout.Floor(tile);
         int distance=hauntDistances[floor][tile];
         return distance>=0 && distance<=(floor==NightWatch.Watcher?4:3);
@@ -50,7 +50,7 @@ internal sealed partial class Station3D {
 
     // The three lamps count down. A single continuous bar denotes the active window.
     internal int Countdown(int i) {
-        if(watch==null) return 0;
+        if(watch==null || !watch.Hunting(i)) return 0;
         int beat=NightWatch.Beat(layout.Seed,i,(int)clockTicks);
         return beat<=0?4:beat<=NightWatch.Lead?(beat+1)/2:0;
     }
@@ -104,7 +104,7 @@ internal sealed partial class Station3D {
         int i=StationLayout.Floor(player);
         int distance=hauntDistances[i][player];
         int tick=(int)clockTicks;
-        bool nearby=distance>=0 && distance<=4 && !monitor && !StationLayout.IsShelter(player);
+        bool nearby=watch.Hunting(i) && distance>=0 && distance<=4 && !monitor && !StationLayout.IsShelter(player);
         bool speaks=watch.voices?.Length==7 && watch.voices[i]>tick;
         int beam=watch.beams?.Length==7?watch.beams[i]-tick:0;
         bool eventHere=nearby && (NightWatch.Active(i,distance,lamp,running,NightWatch.Beat(layout.Seed,i,tick)) ||

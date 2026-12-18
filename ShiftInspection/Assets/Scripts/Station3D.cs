@@ -387,6 +387,7 @@ internal sealed partial class Station3D : System.IDisposable {
     internal void SnapPlayerPosition() {
         previous=-1;
         stairFrom=-1;
+        ClearStride();
     }
     internal int GridHeading => Mathf.RoundToInt(facing/90f)&3;
 
@@ -420,19 +421,27 @@ internal sealed partial class Station3D : System.IDisposable {
         cctv.enabled=viewSecurity;
         var target=Tile(player,1.57f);
         if(previous<0) shown=target;
-        if(previous!=player) stairFrom=StairOrigin(previous,player);
+        if(!steering && previous!=player) stairFrom=StairOrigin(previous,player);
         float dt=Time.unscaledDeltaTime;
         var last=shown;
         float speed=running?StationLayout.RunSpeed:StationLayout.WalkSpeed;
-        bool onStairs=stairFrom>=0 && (shown-target).sqrMagnitude>.00001f;
+        bool onStairs=steering?InFlight:stairFrom>=0 && (shown-target).sqrMagnitude>.00001f;
         if(onStairs) {
             running=false;
             speed=StationLayout.StairSpeed;
         }
-        shown=FollowTile(shown,stairFrom,player,1.57f,dt*speed);
+        if(steering) {
+            shown=footing;
+            running=fastStride && (shown-last).sqrMagnitude>.000001f;
+        } else {
+            var side=shown.x-target.x;
+            shown=FollowTile(shown,stairFrom,player,1.57f,dt*speed);
+            if(onStairs) shown.x=target.x+Mathf.MoveTowards(side,0,3*dt);
+        }
         previous=player;
         var orientation=Quaternion.Euler(0,facing,0);
         eye.transform.SetPositionAndRotation(shown,Quaternion.Euler(pitch,facing,0));
+        HeadMotion(last,dt,viewSecurity);
         UpdateResidents(player,channel,viewSecurity,flashlightOn,running,dt);
         if(artOnly && viewSecurity) FilterMonitor(channel);
         PlaceArtActors(shown-Vector3.up*1.57f);
@@ -464,8 +473,8 @@ internal sealed partial class Station3D : System.IDisposable {
         MixAmbience(player,san,viewSecurity,servicing,dt);
         MixFootsteps(player,onStairs,running,viewSecurity,servicing,dt);
     }
-    public bool HasArrived(int tile) => previous>=0 &&
-        (shown-Tile(tile,1.57f)).sqrMagnitude<.00001f;
+    public bool HasArrived(int tile) => previous==tile && previous>=0 &&
+        (steering?passages.Count==0 && !InFlight:(shown-Tile(tile,1.57f)).sqrMagnitude<.00001f);
 
     static int StairOrigin(int from,int to) => from>=0 && StationLayout.Floor(from)!=StationLayout.Floor(to) &&
         StationLayout.StairDestination(from)==to?from:-1;

@@ -24,8 +24,8 @@ public sealed partial class ArtWalkthrough : MonoBehaviour {
     StationHud hud;
     int position,channel,recordCount,sentHeading,mapFloor;
     int waitingFrom=-1,waitingRecord=-1;
-    double moveDeadline,recordDeadline,nextHeadingSync,nextMoveAttempt,feedbackUntil;
-    Vector2Int pendingMove;
+    double moveDeadline,recordDeadline,nextHeadingSync,nextPose,feedbackUntil;
+    int lastPoseTile=-1,poseX,poseZ,poseYaw;
     bool showMap,viewSecurity,submitted,pauseMenu,resultLogged;
     readonly StationSpeech speech=new StationSpeech();
     bool flashlightOn,sentLamp,sentRadio;
@@ -77,6 +77,7 @@ public sealed partial class ArtWalkthrough : MonoBehaviour {
         monitorFont=Font.CreateDynamicFontFromOSFont(
             new[]{"Consolas","Menlo","DejaVu Sans Mono","Microsoft YaHei","PingFang SC","Noto Sans CJK SC"},24);
         multiplayerMenu=new StationMultiplayerMenu();
+        multiplayerMenu.InstallTitle(gameObject);
         multiplayerMenu.SetupPractice(gameObject,Click);
 #if UNITY_STANDALONE && !UNITY_EDITOR
         multiplayerMenu.OpenInvitation(session,Environment.GetCommandLineArgs());
@@ -100,11 +101,10 @@ public sealed partial class ArtWalkthrough : MonoBehaviour {
         condition=null;
         task.Close();
         waitingFrom=waitingRecord=-1;
-        nextMoveAttempt=0;
+        nextPose=quickTurn=0; lastPoseTile=-1;
         channel=recordCount=0;
         escortId=null;
         sealTime=0;
-        pendingMove=Vector2Int.zero;
         Array.Clear(recovered,0,recovered.Length);
         deskPlan=showMap=viewSecurity=submitted=pauseMenu=resultLogged=false;
         feedback=StationFeedback.None;
@@ -137,7 +137,7 @@ public sealed partial class ArtWalkthrough : MonoBehaviour {
             flashlightOn=sentLamp=local.lamp;
             sentRadio=local.radio;
         } else if(position!=local.tile) {
-            if(!layout.CanStep(position,local.tile) || !station.HasArrived(position)) station.SnapPlayerPosition();
+            station.Accepted(position,local.tile);
             if(!showMap || mapFloor==StationLayout.Floor(position)) mapFloor=StationLayout.Floor(local.tile);
             waitingFrom=-1;
             position=local.tile;
@@ -151,7 +151,6 @@ public sealed partial class ArtWalkthrough : MonoBehaviour {
         condition=local.condition;
         if(snapshot.Finished || (Lost && !wasLost)) {
             task.Close();
-            pendingMove=Vector2Int.zero;
             viewSecurity=showMap=pauseMenu=false;
             waitingFrom=waitingRecord=-1;
             speech.Stop();
@@ -228,6 +227,7 @@ public sealed partial class ArtWalkthrough : MonoBehaviour {
         }
         PrepareScene();
         ApplyMatch();
+        multiplayerMenu.TitleSound(station==null && !multiplayerMenu.Practicing);
         if(station==null) return;
         if(Finished) { RefreshLookMode(); return; }
         if(sealTime>0) HoldSeal(Input.GetKey(KeyCode.F) && Application.isFocused,Time.unscaledDeltaTime);
@@ -236,12 +236,12 @@ public sealed partial class ArtWalkthrough : MonoBehaviour {
             else {
                 multiplayerMenu.ResetPanels();
                 pauseMenu=!pauseMenu;
-                pendingMove=Vector2Int.zero;
             }
         }
         RefreshLookMode();
         UpdateMouseLook();
-        if(Lost) { session.TakeNotice(); return; }
+        if(Lost) { quickTurn=0; session.TakeNotice(); return; }
+        UpdateQuickTurn();
         int heading=station.GridHeading;
         if(heading!=sentHeading && now>=nextHeadingSync &&
             session.Send(new StationMessage{type="turn",heading=heading})) {
@@ -251,9 +251,10 @@ public sealed partial class ArtWalkthrough : MonoBehaviour {
         string notice=session.TakeNotice();
         if(!string.IsNullOrEmpty(notice)) {
             ShowFeedback(StationFeedback.Blocked);
+            if(waitingFrom>=0) station.RejectStride();
             waitingFrom=waitingRecord=-1;
         }
-        if(waitingFrom>=0 && now>=moveDeadline) waitingFrom=-1;
+        if(waitingFrom>=0 && now>=moveDeadline) { station.RejectStride(); waitingFrom=-1; }
         if(waitingRecord>=0 && now>=recordDeadline) {
             waitingRecord=-1;
             ShowFeedback(StationFeedback.Blocked);
@@ -268,12 +269,12 @@ public sealed partial class ArtWalkthrough : MonoBehaviour {
         bool handsFree=!task.Active && !viewSecurity && !pauseMenu;
         int volume=speech.Poll(now,Application.isFocused && !pauseMenu && !submitted,!viewSecurity,session);
         if(volume>0) session.Send(new StationMessage{type="speech",tile=position,level=volume});
+        Vector2 stick=Vector2.zero;
         if(handsFree && Application.isFocused) {
-            if(Input.GetKeyDown(KeyCode.W)) Move(1,0);
-            else if(Input.GetKeyDown(KeyCode.S)) Move(-1,0);
-            else if(Input.GetKeyDown(KeyCode.A)) Move(0,-1);
-            else if(Input.GetKeyDown(KeyCode.D)) Move(0,1);
+            stick.x=(Input.GetKey(KeyCode.D)?1:0)-(Input.GetKey(KeyCode.A)?1:0);
+            stick.y=(Input.GetKey(KeyCode.W)?1:0)-(Input.GetKey(KeyCode.S)?1:0);
         }
+        DriveWalk(stick,Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift),now);
         if(handsFree && Input.GetKeyDown(KeyCode.T)) flashlightOn=!flashlightOn;
         bool probing=handsFree && capturedMouse && flashlightOn && !showMap && waitingFrom<0 &&
             station.HasArrived(position) && Input.GetMouseButtonDown(1) && station.BoostReady;
@@ -306,22 +307,12 @@ public sealed partial class ArtWalkthrough : MonoBehaviour {
         station.ShowTrail(route,!viewSecurity && !Lost && !Finished && !task.Active && !pauseMenu);
         station.ShowCaution(session.Match.Caution,position,!viewSecurity && !Finished);
         station.RefreshDesk(position,viewSecurity);
-        if(Lost || Finished || pauseMenu || task.Active || viewSecurity || waitingFrom>=0 || !station.HasArrived(position) ||
-            Time.realtimeSinceStartupAsDouble<nextMoveAttempt) return;
-        if(pendingMove!=Vector2Int.zero) {
-            TryMove(pendingMove);
-            pendingMove=Vector2Int.zero;
-        } else if(Application.isFocused) {
-            int forward=(Input.GetKey(KeyCode.W)?1:0)-(Input.GetKey(KeyCode.S)?1:0);
-            int right=(Input.GetKey(KeyCode.D)?1:0)-(Input.GetKey(KeyCode.A)?1:0);
-            if(forward!=0) TryMove(station.Direction(forward,0));
-            else if(right!=0) TryMove(station.Direction(0,right));
-        }
     }
 
     void OnDestroy() {
         foreach(var clip in keys) if(clip) Destroy(clip);
         session.Dispose();
+        multiplayerMenu?.ReleaseTitle();
         multiplayerMenu?.Host.Dispose();
         DropPreparation();
         ClearRun();
@@ -367,29 +358,22 @@ public sealed partial class ArtWalkthrough : MonoBehaviour {
 
     void OnDisable() { speech.Stop(); ReleaseMouse(); }
 
-    void Move(int forward,int right) {
-        if(viewSecurity || task.Active || pauseMenu) return;
-        var offset=station.Direction(forward,right);
-        if(waitingFrom>=0 || !station.HasArrived(position) || Time.realtimeSinceStartupAsDouble<nextMoveAttempt) {
-            pendingMove=offset;
-            return;
-        }
-        TryMove(offset);
-    }
-
-    void TryMove(Vector2Int offset) {
-        double now=Time.realtimeSinceStartupAsDouble;
-        nextMoveAttempt=now+.18;
-        int target=layout.Step(position,offset.x,offset.y);
-        if(target>=0) {
-            bool sprint=Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
-            if(session.Send(new StationMessage{type="move",fromTile=position,tile=target,run=sprint})) {
+    void DriveWalk(Vector2 stick,bool sprint,double now) {
+        bool run=sprint && stick.y>=0 && (condition==null || (!condition.exhausted && condition.stamina>=18));
+        station.Drive(position,stick,run,Time.unscaledDeltaTime);
+        var passage=waitingFrom<0?station.NextPassage(position,session.CanStride):null;
+        if(passage!=null) {
+            if(session.Send(passage)) {
                 waitingFrom=position;
                 moveDeadline=now+2.5;
                 feedback=StationFeedback.None;
-            }
-        } else {
-            ShowFeedback(StationFeedback.Blocked);
+            } else station.RejectStride();
+        }
+        if(session.CanStride && now>=nextPose && waitingFrom<0 &&
+            station.Pose(position,out int x,out int z,out int yaw) &&
+            (position!=lastPoseTile || x!=poseX || z!=poseZ || yaw!=poseYaw) && session.Pose(position,x,z,yaw)) {
+            lastPoseTile=position; poseX=x; poseZ=z; poseYaw=yaw;
+            nextPose=now+.083;
         }
     }
 
@@ -420,7 +404,6 @@ public sealed partial class ArtWalkthrough : MonoBehaviour {
         if(index>=0 && !recovered[index]) {
             if(waitingRecord==index) return;
             showMap=false;
-            pendingMove=Vector2Int.zero;
             task.Begin(index,layout.Seed);
         }
     }
@@ -469,7 +452,18 @@ public sealed partial class ArtWalkthrough : MonoBehaviour {
         feedbackUntil=Time.realtimeSinceStartupAsDouble+2.5;
     }
 
-    void Turn(int step) => station.Turn(step*90f);
+    float quickTurn;
+    void UpdateQuickTurn() {
+        if(!lookMode || !Application.isFocused) { quickTurn=0; return; }
+        int press=(Input.GetKeyDown(KeyCode.R)?1:0)-(Input.GetKeyDown(KeyCode.Q)?1:0);
+        if(press!=0)quickTurn=Mathf.Clamp(quickTurn+press*90,-180,180);
+        if(quickTurn==0)return;
+        // Blend only keyboard turns. Mouse deltas stay unfiltered and additive.
+        float speed=Mathf.Lerp(160,830,Mathf.Clamp01(Mathf.Abs(quickTurn)/48));
+        float left=Mathf.MoveTowards(quickTurn,0,speed*Time.unscaledDeltaTime);
+        station.Turn(quickTurn-left);
+        quickTurn=left;
+    }
 
     void Lens(int action) {
         if(channel<3 || !viewSecurity || session.Match?.watch==null) return;
@@ -562,8 +556,6 @@ public sealed partial class ArtWalkthrough : MonoBehaviour {
             }
         } else {
             switch(e.keyCode) {
-                case KeyCode.Q: Turn(-1); break;
-                case KeyCode.R: Turn(1); break;
                 case KeyCode.Alpha1 when showMap: SetDestination(0); break;
                 case KeyCode.Alpha2 when showMap: SetDestination(1); break;
                 case KeyCode.Alpha3 when showMap: SetDestination(2); break;

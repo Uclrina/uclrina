@@ -48,6 +48,7 @@ internal sealed class StationPreferences {
     void Apply(){
         AudioListener.volume=this[Setting.Volume]*.1f;
         if(Application.isEditor || Application.isBatchMode)return;
+        QualitySettings.maxQueuedFrames=1;
         int rate=this[Setting.Frames];
         QualitySettings.vSyncCount=rate==0?1:0;
         Application.targetFrameRate=Rates[rate];

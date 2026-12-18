@@ -3,12 +3,12 @@ using UnityEngine;
 namespace ShiftInspection {
 internal sealed partial class StationMultiplayerMenu {
     static readonly Color Night=new Color32(8,14,15,255);
-    static readonly Color Card=new Color32(12,23,24,246);
+    static readonly Color Card=new Color32(9,16,16,216);
     static readonly Color Line=new Color32(51,75,70,255);
     static readonly Color Field=new Color32(17,32,32,255);
     static readonly Color Mist=new Color32(161,187,177,255);
     static readonly Color White=new Color32(223,239,231,255);
-    static readonly Color Signal=new Color32(145,218,183,255);
+    static readonly Color Signal=new Color32(212,210,181,255);
     static readonly Color Alert=new Color32(244,159,131,255);
     readonly Texture2D backdrop=Resources.Load<Texture2D>("StationMenuBackdrop");
     string address=StationAddress.Local,port="7777",name="巡检员";
@@ -61,16 +61,6 @@ internal sealed partial class StationMultiplayerMenu {
         GUI.Label(new Rect(378,476,500,28),"正在返回巡检大厅…",caption);
     }
 
-    void Briefing() {
-        var note=Notes[page];
-        Fill(new Rect(84,441,559,139),Card);
-        Fill(new Rect(84,441,3,139),Signal);
-        GUI.Label(new Rect(108,452,349,34),note[0],label);
-        GUI.Label(new Rect(108,493,525,27),note[1],caption);
-        GUI.Label(new Rect(108,524,525,27),note[2],caption);
-        if(Button(new Rect(496,453,123,32),$"{page+1} / {Notes.Length}    下一页",Field,secondary)) page=(page+1)%Notes.Length;
-    }
-
     void PrepareStyles(Font font,Font mono) {
         GUIStyle Style(int size,Color color,Font typeface,TextAnchor alignment=TextAnchor.MiddleLeft) {
             var style=new GUIStyle(GUI.skin.label) {
@@ -105,9 +95,9 @@ internal sealed partial class StationMultiplayerMenu {
     internal void Draw(StationSession session,Font font,Font mono,float scale,Vector2 offset,int storiesReady=0) {
         if(title==null) PrepareStyles(font,mono);
         var screen=new Rect(0,0,Screen.width,Screen.height);
-        Fill(screen,Night);
-        if(backdrop) GUI.DrawTexture(screen,backdrop,ScaleMode.ScaleAndCrop,false);
-        Fill(screen,new Color(.018f,.038f,.038f,.40f));
+        PaintLanding(screen);
+        if(session.Phase!=StationSessionPhase.Offline || joining || preferencesOpen || manual || Practicing)
+            Fill(screen,new Color(.013f,.02f,.022f,.48f));
         var previous=GUI.matrix;
         GUI.matrix=Matrix4x4.TRS(offset,Quaternion.identity,new Vector3(scale,scale,1));
         if(session.Phase!=StationSessionPhase.Lobby) {
@@ -160,33 +150,35 @@ internal sealed partial class StationMultiplayerMenu {
             GUI.matrix=previous;
             return;
         }
-        Fill(new Rect(86,222,44,3),Signal);
-        GUI.Label(new Rect(86,237,430,40),"01–07  /  居民楼巡检",numeric);
-        GUI.Label(new Rect(80,269,613,109),"末班巡检",hero);
-        GUI.Label(new Rect(87,389,580,39),"与队友巡查七层居民楼，回收巡检记录。",label);
-        Briefing();
-        if(CanPractice(session) && Button(new Rect(387,626,164,40),"班前试机",Signal,primary)) {
-            GUI.FocusControl(null);
-            StartPractice(0);
+        if(session.Phase==StationSessionPhase.Offline && !joining && !Host.Starting) {
+            TitleScreen(session);
+            GUI.matrix=previous;
+            return;
         }
-        if(Button(new Rect(214,626,156,40),"画面与操作",Card,secondary)){
-            GUI.FocusControl(null);
-            preferencesOpen=true;
-        }
-        if(Button(new Rect(77,626,121,40),"退出游戏",Card,secondary)) {
-#if UNITY_EDITOR
-            UnityEditor.EditorApplication.ExitPlaymode();
-#else
-            Application.Quit();
-#endif
-        }
-        if(session.Phase==StationSessionPhase.Lobby) {
+        StandbyClock();
+        bool lobby=session.Phase==StationSessionPhase.Lobby;
+        // Keep the terminal on the dark side of the live feed.
+        GUI.matrix=Matrix4x4.TRS(offset+new Vector2(-637*scale,0),Quaternion.identity,new Vector3(scale,scale,1));
+        if(lobby) {
+            joining=false;
             DrawLobby(session);
             if(session.Upcoming!=null)
                 for(int i=0;i<StationLayout.Floors;i++)
                     Fill(new Rect(1010+20*i,129,14,5),i<storiesReady?Signal:Line);
+        } else {
+            DrawJoin(session);
+            if(!Host.Starting && session.Phase==StationSessionPhase.Offline &&
+                (Button(new Rect(723,31,125,36),"‹   主菜单",Field,secondary) || EscapePressed())) {
+                joining=false;
+                ClearMessage(session);
+            }
         }
-        else DrawJoin(session);
+        GUI.matrix=Matrix4x4.TRS(offset,Quaternion.identity,new Vector3(scale,scale,1));
+        if(lobby) {
+            if(CanPractice(session) && Button(new Rect(118,592,122,37),"班前试机",Field,secondary))StartPractice(0);
+            if(Button(new Rect(246,592,132,37),"画面与操作",Field,secondary))preferencesOpen=true;
+            if(session.PreviousResult!=null && Button(new Rect(384,592,126,37),"上次交班",Field,secondary))journalOpen=true;
+        }
         GUI.matrix=previous;
     }
 
@@ -273,7 +265,7 @@ internal sealed partial class StationMultiplayerMenu {
             if(creating)Host.Start(session,bindAddress,bindPort,name,Time.realtimeSinceStartupAsDouble);
             else Join(session);
         }
-        GUI.Label(new Rect(756,581,395,29),creating?"进大厅后可复制地址。房主离开会关闭房间。":"等人时可以在左侧练习仪表和监控回信。",caption);
+        GUI.Label(new Rect(756,581,395,29),creating?"进大厅后可复制地址。房主离开会关闭房间。":"加入后可以在大厅练习仪表和监控回信。",caption);
     }
 
     string lastAddress;
@@ -289,6 +281,7 @@ internal sealed partial class StationMultiplayerMenu {
     internal void OpenInvitation(StationSession session,string[] args) {
         int index=System.Array.IndexOf(args,"-shiftJoin");
         if(index<0)return;
+        joining=true;
         int who=System.Array.IndexOf(args,"-shiftName");
         if(who>=0 && who+1<args.Length && !args[who+1].StartsWith("-")) {
             name=args[who+1];
@@ -347,8 +340,6 @@ internal sealed partial class StationMultiplayerMenu {
             GUI.Label(new Rect(1066,y,74,26),player.ready?"已准备":"未准备",caption);
         }
         var local=session.LocalPlayer;
-        if(session.PreviousResult!=null && Button(new Rect(567,626,132,40),"上次交班",Card,secondary))
-            journalOpen=true;
         if(local!=null && session.CanVolunteer &&
             Button(new Rect(1011,199,136,36),local.volunteer?"撤回值守":"我来值守",Field,secondary))
             session.Send(new StationMessage{type="volunteer",volunteer=!local.volunteer});
@@ -366,7 +357,8 @@ internal sealed partial class StationMultiplayerMenu {
 
     static void DrawCard(float y,float height) {
         Fill(new Rect(722,y,458,height),Card);
-        Fill(new Rect(722,y,458,2),Signal);
+        Fill(new Rect(722,y,458,2),Line);
+        Fill(new Rect(722,y,61,3),Vermilion);
     }
 
     string InputBox(Rect area,string control,string text,int limit,bool disabled) {

@@ -74,12 +74,15 @@ internal sealed partial class Station3D {
                 if(!layout.CanStep(peer.State.tile,player.tile))
                     peer.Object.transform.position=Tile(player.tile,0f);
             }
+            if(player.analog)peer.StairFrom=-1;
             peer.State=player;
             peer.Aid=StationCrew.FacingAid(player,players,layout);
             int bay=player.panel-1;
             peer.Bay=bay>=0 && bay<3 && operators[bay]==player.id && layout.Relays[bay]==player.tile &&
                 player.condition?.lost!=true ? bay : -1;
-            peer.Offset=peer.Bay>=0?Vector3.zero:CrewOffset(player,players,out _);
+            peer.Offset=peer.Bay>=0?Vector3.zero:player.analog?
+                BodyOffset(player.tile,player.ox*.01f,player.oz*.01f):
+                CrewOffset(player,players,out _);
         }
         foreach(string id in departedPeers) {
             ReleasePeer(peers[id]);
@@ -99,7 +102,7 @@ internal sealed partial class Station3D {
             var model=peer.Object.transform;
             var previousPosition=model.position;
             int bay=peer.Bay;
-            var facing=bay>=0?Quaternion.LookRotation(-cabinets[bay].forward):Quaternion.Euler(0,peer.State.heading*90f,0);
+            var facing=bay>=0?Quaternion.LookRotation(-cabinets[bay].forward):Quaternion.Euler(0,peer.State.analog?peer.State.yaw:peer.State.heading*90f,0);
             var rotation=Quaternion.RotateTowards(model.rotation,facing,dt*430f);
             bool running=peer.State.condition?.running??false;
             float speed=peer.StairFrom>=0?StationLayout.StairSpeed:running?StationLayout.RunSpeed:StationLayout.WalkSpeed;
@@ -109,11 +112,14 @@ internal sealed partial class Station3D {
                 next=FollowTile(previousPosition,peer.StairFrom,peer.State.tile,0f,dt*speed);
                 if((next-centre).sqrMagnitude<.00001f) peer.StairFrom=-1;
             } else {
-                next=Vector3.MoveTowards(previousPosition,centre+peer.Offset,dt*speed);
+                if(peer.State.analog) {
+                    var gap=centre+peer.Offset-previousPosition;
+                    next=previousPosition+Vector3.ClampMagnitude(gap*(1-Mathf.Exp(-17*dt)),dt*9f);
+                } else next=Vector3.MoveTowards(previousPosition,centre+peer.Offset,dt*speed);
             }
             model.SetPositionAndRotation(next,rotation);
             if(peer.Footprint) {
-                bool flat=peer.StairFrom<0 || (model.position-Tile(peer.State.tile,0f)).sqrMagnitude<.001f;
+                bool flat=(peer.StairFrom<0 && Mathf.Abs(peer.Offset.y)<.001f) || (model.position-Tile(peer.State.tile,0f)).sqrMagnitude<.001f;
                 if(peer.Footprint.gameObject.activeSelf!=flat) peer.Footprint.gameObject.SetActive(flat);
             }
             var velocity=dt>0f?Quaternion.Inverse(rotation)*((model.position-previousPosition)/dt):Vector3.zero;

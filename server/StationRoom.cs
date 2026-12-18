@@ -21,6 +21,10 @@ internal sealed class Player(string id,string name) {
     internal int Panel,Reading,Link;
     internal int Signal,SignalUntil;
     internal int Comms;
+    internal int OffsetX,OffsetZ,Yaw;
+    internal bool Analog;
+    internal double LastPassage;
+    internal int PassageX,PassageZ;
     internal double TalkBudget,LastTalk;
     internal bool RepeatedBeam,AtSpawn;
     internal PlayerCondition Condition { get; set; }=new();
@@ -169,6 +173,19 @@ internal sealed partial class StationRoom(int? fixedSeed,CancellationToken stopp
 
             // Updating and publishing under the same lock preserves snapshot order for every player.
             switch(type) {
+                // Fine motion is cosmetic only. Tiles, doors, stairs, exposure
+                // and interactions are always derived from accepted moves.
+                case "pose":
+                    if(AtTile(player,message,player.Tile) &&
+                        Wire.Integer(message,"ox",out int ox) && Wire.Integer(message,"oz",out int oz) &&
+                        StationLayout.ValidOffset(player.Tile,ox,oz) &&
+                        Wire.Integer(message,"yaw",out int yaw) && yaw is >=0 and <360 &&
+                        (!player.Analog || player.OffsetX!=ox || player.OffsetZ!=oz || player.Yaw!=yaw)) {
+                        player.Analog=true;
+                        player.OffsetX=ox; player.OffsetZ=oz; player.Yaw=yaw;
+                        PublishState(round,coalesce:true);
+                    }
+                    break;
                 case "panel":
                     if(Wire.Integer(message,"panel",out int panel) && Wire.Integer(message,"reading",out int reading) &&
                         StationCircuit.Valid(panel,reading) && (panel==0 ||
@@ -222,8 +239,9 @@ internal sealed partial class StationRoom(int? fixedSeed,CancellationToken stopp
                         PublishState(round);
                     }
                     break;
+                case "walk":
                 case "move":
-                    Move(peer,player,round,message);
+                    Move(peer,player,round,message,type=="walk");
                     break;
                 case "turn":
                     if(!Wire.Integer(message,"heading",out int heading) || heading is <0 or >3) {
@@ -434,7 +452,14 @@ internal sealed partial class StationRoom(int? fixedSeed,CancellationToken stopp
             .Where(tile=>distances[tile]>=0 && !occupied.Contains(tile) && !current.Shadow.Blocks(tile))
             .OrderByDescending(StationLayout.IsShelter).ThenBy(tile=>distances[tile]).First();
         player.AtSpawn=true;
+        player.LastPassage=0;
+        player.Analog=false;
+        player.OffsetX=player.OffsetZ=player.Yaw=0;
         player.Heading=1;
+        if(current.Layout.Step(player.Tile,1,0)<0) {
+            int south=current.Layout.Step(player.Tile,0,1);
+            player.Heading=south>=0 && StationLayout.Floor(south)==0?2:0;
+        }
         player.Lamp=true;
         player.Radio=false;
         player.BeamUntil=player.VoiceUntil=0;
@@ -444,8 +469,25 @@ internal sealed partial class StationRoom(int? fixedSeed,CancellationToken stopp
         player.Condition=new PlayerCondition();
     }
 
-    void Move(Peer peer,Player player,Round current,JsonElement message) {
+    // Two nearby doorways or a U-turn can be crossed within one frame.
+    // Check actual metres traversed, without imposing a tile-sized timer.
+    static bool Passage(Player player,int from,int to,int x,int z,double now) {
+        if(!StationLayout.ValidOffset(to,x,z))return false;
+        int dx=(StationLayout.X(to)-StationLayout.X(from))*350;
+        int dz=(StationLayout.Y(from)-StationLayout.Y(to))*350;
+        bool stairs=StationLayout.Floor(from)!=StationLayout.Floor(to);
+        int edge=stairs?350:175;
+        int depth=edge+(dx!=0?Math.Sign(dx)*x:Math.Sign(dz)*z);
+        if(depth<0 || depth>9 || (stairs && Math.Abs(x)>88))return false;
+        if(player.LastPassage<=0)return player.Condition.CanMove(now);
+        int sx=dx+x-player.PassageX, sz=dz+z-player.PassageZ;
+        double elapsed=Math.Sqrt(sx*sx+sz*sz)/(100*StationLayout.RunSpeed);
+        return player.LastPassage+elapsed<=now+.25;
+    }
+
+    void Move(Peer peer,Player player,Round current,JsonElement message,bool walk) {
         double now=Now;
+        int x=0,z=0,yaw=0;
         bool wantsRun=false;
         if(!Wire.Integer(message,"fromTile",out int from) || from!=player.Tile) {
             peer.Error("移动来源与服务端位置不一致。");
@@ -455,7 +497,10 @@ internal sealed partial class StationRoom(int? fixedSeed,CancellationToken stopp
             peer.Error("影子挡住了去路。等它走开，或找另一条路。");
         } else if(message.TryGetProperty("run",out _) && !Wire.Boolean(message,"run",out wantsRun)) {
             peer.Error("冲刺状态无效。");
-        } else if(!player.Condition.CanMove(now)) {
+        } else if(walk && (!Wire.Integer(message,"ox",out x) || !Wire.Integer(message,"oz",out z) ||
+                  !Wire.Integer(message,"yaw",out yaw) || yaw is <0 or >=360 || !Passage(player,from,target,x,z,now))) {
+            peer.Error("请沿开放通道移动。");
+        } else if(!walk && !player.Condition.CanMove(now)) {
             peer.Error(player.Condition.Running?"正在完成上一步冲刺。":"正在完成楼梯移动。");
         } else {
             player.Condition.BeginStep(wantsRun,StationLayout.Floor(from)!=StationLayout.Floor(target),now);
@@ -463,6 +508,12 @@ internal sealed partial class StationRoom(int? fixedSeed,CancellationToken stopp
             player.AtSpawn=false;
             if(StationLayout.Floor(from)!=StationLayout.Floor(target)) player.Signal=player.SignalUntil=0;
             player.Tile=target;
+            player.Analog=walk;
+            player.OffsetX=player.PassageX=x;
+            player.OffsetZ=player.PassageZ=z;
+            player.Yaw=yaw;
+            player.LastPassage=walk?now:0;
+            current.Watch.Enter(target);
             PublishState(current);
         }
     }
@@ -560,6 +611,7 @@ internal sealed partial class StationRoom(int? fixedSeed,CancellationToken stopp
     object[] Roster() => members.Values.Select(player=>(object)new {
         id=player.Id,name=player.Name,badge=player.Badge,ready=player.Ready,volunteer=player.Volunteer,tile=player.Tile,
         heading=player.Heading,lamp=player.Lamp,radio=player.Radio,
+        analog=player.Analog,ox=player.OffsetX,oz=player.OffsetZ,yaw=player.Yaw,
         panel=player.Panel,reading=player.Reading,link=player.Link,
         // Earlier v3 clients can understand a caution but not the return path.
         signal=player.Signal==NightWatch.Retreat?NightWatch.Wait:player.Signal,

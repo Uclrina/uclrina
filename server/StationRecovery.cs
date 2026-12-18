@@ -8,7 +8,7 @@ internal sealed partial class StationRoom {
     // All operations share the room lock. Only the owning socket ever
     // receives its ticket. Neither nicknames nor badge numbers reclaim seats.
     void Welcome(Peer peer,Player player) =>
-        peer.Send(Wire.Encode(new {type="welcome",version=Wire.Version,compact=peer.Compact,udp=peer.Route?.Key,crewAudio=true,canRetreat=true,canVolunteer=true,canCaution=true,
+        peer.Send(Wire.Encode(new {type="welcome",version=Wire.Version,canStride=true,compact=peer.Compact,udp=peer.Route?.Key,crewAudio=true,canRetreat=true,canVolunteer=true,canCaution=true,
             id=player.Id,ticket=player.Ticket,players=Roster()}));
 
     static void ReleaseControls(Round current,Player p) {

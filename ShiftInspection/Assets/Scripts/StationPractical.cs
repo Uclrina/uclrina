@@ -25,6 +25,10 @@ internal sealed partial class Station3D {
         if(i==1) gain=1-.37f*Mathf.Pow(.5f+.5f*Mathf.Sin(seconds*1.13f),16);
         if(i==4) gain=.88f+.12f*Mathf.Sin(seconds*2.1f);
         if(i==0 || i==2 || i==6) gain=1+.044f*Mathf.Sin(seconds*3.4f)+.023f*Mathf.Sin(seconds*7.3f);
+        if(watch?.Warning(i)==true) {
+            float pulse=Mathf.Repeat(seconds*1.75f,1);
+            gain*=pulse<.09f || (pulse>.21f && pulse<.27f)?.04f:.68f;
+        }
         Shader.SetGlobalVector(LampPosition,pivot+side*f.x);
         Shader.SetGlobalVector(LampSecond,pivot-side*f.x);
         Shader.SetGlobalVector(LampColor,new Vector4(tint.x*gain,tint.y*gain,tint.z*gain,i==6?1:0));

@@ -9,6 +9,16 @@ internal sealed class FloorWatch {
     readonly int[] sites=new int[StationLayout.Floors], beams=new int[StationLayout.Floors], voices=new int[StationLayout.Floors];
     int repeatUntil;
     int tick;
+    // Per-round floor clocks. An unmanned camera cannot summon a resident.
+    readonly int[] reveal=new int[StationLayout.Floors];
+    int signs, awake, hostile;
+    bool Hunting(int i)=>(hostile & (1<<i))!=0;
+    internal void Enter(int tile) {
+        int i=StationLayout.Floor(tile);
+        if(StationLayout.IsShelter(tile) || reveal[i]!=0) return;
+        int delay=31+(int)(unchecked((uint)plan.Seed*2654435761u+(uint)i*7919u)%20);
+        reveal[i]=Math.Max(75,tick+delay);
+    }
 
     internal FloorWatch(StationLayout layout) {
         plan=layout;
@@ -37,7 +47,7 @@ internal sealed class FloorWatch {
 
     internal bool Hear(Player p,int level) {
         int i=StationLayout.Floor(p.Tile),distance=range[i][p.Tile],reach=HearingRange(level);
-        if(viewers.ContainsKey(p) || StationLayout.IsShelter(p.Tile) || distance<0 || distance>reach) return false;
+        if(!Hunting(i) || viewers.ContainsKey(p) || StationLayout.IsShelter(p.Tile) || distance<0 || distance>reach) return false;
         if(tick<p.VoiceUntil && reach<=p.VoiceRange) return false;
         p.VoiceRange=reach;
         p.VoiceFloor=i;
@@ -47,7 +57,7 @@ internal sealed class FloorWatch {
 
     internal bool Probe(Player p) {
         int tile=p.Tile,i=StationLayout.Floor(tile),distance=range[i][tile];
-        if(viewers.ContainsKey(p) || StationLayout.IsShelter(tile) || distance<=0 || distance>4 ||
+        if(!Hunting(i) || viewers.ContainsKey(p) || StationLayout.IsShelter(tile) || distance<=0 || distance>4 ||
             !p.Lamp || tick<p.BeamUntil) return false;
         int stride=p.Heading switch { 0=>-StationLayout.W,1=>1,2=>StationLayout.W,_=>-1 };
         for(int k=0;k<distance;k++){
@@ -66,7 +76,7 @@ internal sealed class FloorWatch {
         int alerts=0;
         foreach(var p in players)
             if(Threat(p)>=0) alerts|=1<<StationLayout.Floor(p.Tile);
-        return new { tick,alerts,beams,voices,repeatUntil };
+        return new { tick,alerts,beams,voices,repeatUntil,phased=true,signs,awake,hostile };
     }
 
     internal void Leave(Player player) => viewers.Remove(player);
@@ -81,6 +91,15 @@ internal sealed class FloorWatch {
 
     internal bool Advance() {
         tick++;
+        bool changed=false;
+        for(int i=0;i<reveal.Length;i++) {
+            if(reveal[i]==0) continue;
+            int bit=1<<i;
+            if(tick==reveal[i]-15) { signs|=bit; changed=true; }
+            if(tick==reveal[i]) { awake|=bit; changed=true; }
+            if(tick==reveal[i]+10) { hostile|=bit; changed=true; }
+        }
+        if(changed) return true;
         for(int i=0;i<sites.Length;i++)
             if(beams[i]>=tick || voices[i]>=tick) return true;
         return viewers.Count>0;
@@ -90,7 +109,7 @@ internal sealed class FloorWatch {
     internal int Threat(Player player) {
         int i=StationLayout.Floor(player.Tile);
         int distance=range[i][player.Tile];
-        if(distance<0 || StationLayout.IsShelter(player.Tile)) return -1;
+        if(!Hunting(i) || distance<0 || StationLayout.IsShelter(player.Tile)) return -1;
         int left=player.BeamFloor==i?player.BeamUntil-tick:0;
         bool heard=player.VoiceFloor==i && tick<player.VoiceUntil && distance<=player.VoiceRange;
         if(Provoked(i,distance,left,heard,player.RepeatedBeam)) return 2;

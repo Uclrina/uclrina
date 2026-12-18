@@ -76,6 +76,15 @@ internal sealed class StationLayout {
         return Open(x,y,floor)?Id(x,y,floor):-1;
     }
 
+    // Horizontal centimetres from a room centre. A flight extends each
+    // adjacent landing to the midpoint, bounded by the two handrails.
+    internal static bool ValidOffset(int tile,int x,int z) {
+        if(x < -175 || x>175 || z < -350 || z>350) return false;
+        if(z>=-175 && z<=175) return true;
+        int other=StairDestination(tile);
+        return other>=0 && Math.Abs(x)<=88 && (Y(tile)-Y(other))*z>0;
+    }
+
     internal bool CanStep(int from,int to) {
         if(!Open(from) || !Open(to)) return false;
         return Floor(from)==Floor(to)?Math.Abs(X(from)-X(to))+Math.Abs(Y(from)-Y(to))==1:StairDestination(from)==to;

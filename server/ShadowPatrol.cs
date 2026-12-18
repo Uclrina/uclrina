@@ -4,12 +4,13 @@ namespace LastShift.Server;
 
 internal sealed class ShadowPatrol(StationLayout layout) {
     internal float TravelTime => FromTile>=0 && StationLayout.Floor(FromTile)!=StationLayout.Floor(Tile)?2.6f:1.2f;
-    internal int Tile { get; private set; }=layout.Shadow;
+    internal int Tile { get; private set; }=-1;
     internal int FromTile { get; private set; }=-1;
     internal int Heading { get; private set; }=3;
-    internal float Delay { get; private set; }=4f;
+    internal float Delay { get; private set; }=11f;
     readonly Random random=new(layout.Seed^0x571129);
     int previousTile=-1,retreatSteps;
+    bool introduced;
 
     internal bool Blocks(int tile) => Tile>=0 && (tile==Tile || tile==FromTile);
 
@@ -26,7 +27,8 @@ internal sealed class ShadowPatrol(StationLayout layout) {
             Tile=Enumerable.Range(0,distance.Length)
                 .Where(tile=>distance[tile]>=3 && !StationLayout.IsShelter(tile))
                 .OrderBy(tile=>DistanceToHideout(tile)).FirstOrDefault(-1);
-            Delay=Tile<0?2.5f:1.8f;
+            Delay=Tile<0?2.5f:introduced?1.8f:4f;
+            introduced|=Tile>=0;
             return;
         }
 

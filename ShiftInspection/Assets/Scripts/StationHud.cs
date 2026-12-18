@@ -89,10 +89,20 @@ internal sealed class StationHud : IDisposable {
         Draw(area,edge,new Color32(98,131,120,102));
     }
 
+    int latestBoxes=-1;
+    float objectivesUntil;
     internal void DrawObjectives(Rect viewport,bool[] recovered,bool submitted,StationPlayer[] team,string localId,int absent=0) {
         Prepare();
         float x=viewport.xMin+24f,y=viewport.yMin+24f;
-        DrawStatusPlate(new Rect(x,y,154,65));
+        int boxes=0;
+        for(int i=0;i<recovered.Length;i++) if(recovered[i]) boxes|=1<<i;
+        if(latestBoxes!=boxes) {
+            latestBoxes=boxes;
+            objectivesUntil=Time.unscaledTime+(boxes==0?2.8f:5);
+        }
+        bool distressed=false;
+        foreach(var p in team) if(p.condition?.lost==true) distressed=true;
+        if(!distressed && absent==0 && !submitted && boxes!=7 && Time.unscaledTime>objectivesUntil)return;
         for(int i=0;i<recovered.Length;i++) {
             Color tint=recovered[i]?Station3D.LandmarkColors[i]:Frame;
             Draw(new Rect(x+13+i*31,y+6,25,25),recordBox,tint);
@@ -356,50 +366,35 @@ internal sealed class StationHud : IDisposable {
     internal void DrawCondition(StationCondition condition,Rect viewport) {
         if(condition==null) return;
         Prepare();
-        float x=viewport.xMin+24,y=viewport.yMax-122;
-        var area=new Rect(x,y,320,100);
-        Draw(area,plate,Ink);
-        Draw(area,edge,Frame);
-        Draw(new Rect(x+9,y+11,26,2),segment,StaminaColor);
-        Draw(new Rect(x+10,y+48,278,7),seam,new Color32(113,145,132,125));
-        Draw(new Rect(x+251,y+98,25,9),shard,new Color32(112,141,128,134));
-        Draw(new Rect(x+283,y+95,14,6),shard,new Color32(94,128,118,106));
-        Meter(x,y+17,landmarks[0],condition.stamina,condition.exhausted?DangerColor:StaminaColor);
-        Meter(x,y+57,eye,condition.san,condition.straining || condition.san<35?DangerColor:SanColor);
-        // One second per contact. These lamps belong to the revived player alone.
-        if(condition.grace>0) for(int i=0;i<5;i++) {
-            float left=Mathf.Clamp01(condition.grace*.2f-i);
-            Draw(new Rect(x+61+i*46,y+83,42,5),segment,Inactive);
-            if(left>0) Draw(new Rect(x+61+i*46,y+83,42*left,5),segment,
-                condition.grace>5?new Color32(95,246,186,255):new Color32(255,188,92,255));
+        float x=viewport.xMin+30,y=viewport.yMax-56;
+        bool tired=condition.stamina<100 || condition.exhausted;
+        bool weak=condition.straining || condition.san<100 || condition.grace>0;
+        if(!tired && !weak) return;
+        if(tired)Meter(x,y-(weak?26:0),landmarks[0],condition.stamina,condition.exhausted?DangerColor:StaminaColor);
+        if(weak)Meter(x,y,eye,condition.san,condition.straining || condition.san<35?DangerColor:SanColor);
+        if(condition.grace>0)for(int i=0;i<5;i++) {
+            float remaining=Mathf.Clamp01(condition.grace*.2f-i);
+            if(remaining>0)Draw(new Rect(x+31+i*30,y+24,27*remaining,3),segment,SanColor);
         }
     }
 
     void Meter(float x,float y,Texture2D icon,int number,Color tint) {
-        Draw(new Rect(x+18,y+1,28,28),icon,tint);
-        const int segments=10;
-        float filled=number*segments/100f;
-        for(int i=0;i<segments;i++) {
-            var cell=new Rect(x+61+i*23f,y+8,22,12);
-            Draw(cell,segment,Inactive);
-            float width=Mathf.Clamp01(filled-i);
-            if(width<=0f) continue;
-            Color previous=GUI.color;
-            GUI.color=tint;
-            GUI.DrawTextureWithTexCoords(new Rect(cell.x,cell.y,cell.width*width,cell.height),
-                segment,new Rect(0,0,width,1));
-            GUI.color=previous;
-        }
+        Draw(new Rect(x-1,y+1,22,22),icon,Ink);
+        Draw(new Rect(x,y,21,21),icon,tint);
+        Draw(new Rect(x+28,y+7,153,8),segment,Ink);
+        float available=Mathf.Clamp01(number*.01f);
+        if(available>0)Draw(new Rect(x+30,y+9,149*available,4),segment,tint);
+        for(int i=1;i<5;i++)Draw(new Rect(x+30+i*30,y+8,2,6),segment,Ink);
     }
 
     internal void DrawEquipment((bool lampHeld,bool lampLit,bool radioHeld,bool radioPressed) equipment,Rect viewport) {
-        const float iconSize=76f;
-        float x=viewport.xMax-102f,y=viewport.yMax-100f;
+        const float iconSize=48f;
+        float x=viewport.xMax-75f,y=viewport.yMax-76f;
         if(equipment.radioHeld) {
             Gear(new Rect(x,y,iconSize,iconSize),radio,equipment.radioPressed);
-            y-=70f;
+            y-=48f;
         }
-        if(equipment.lampHeld) Gear(new Rect(x,y,iconSize,iconSize),lamp,equipment.lampLit);
+        if(equipment.lampHeld && !equipment.lampLit) Gear(new Rect(x,y,iconSize,iconSize),lamp,equipment.lampLit);
     }
 
     static void Gear(Rect area,Texture icon,bool active) {

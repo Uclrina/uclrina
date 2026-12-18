@@ -9,7 +9,8 @@ internal enum StationSessionPhase { Offline, Connecting, Handshake, Lobby, Playi
 [Serializable]
 internal sealed class StationPlayer {
     public string id,name;
-    public int tile,heading,badge;
+    public int tile,heading,badge,ox,oz,yaw;
+    public bool analog;
     public int signal,signalUntil;
     public bool retreat;
     internal int Cue=>retreat?NightWatch.Retreat:signal;
@@ -33,7 +34,11 @@ internal sealed class StationShadow {
 
 [Serializable]
 internal sealed class StationWatch {
-    public int tick,alerts;
+    public int tick,alerts,signs,awake,hostile;
+    public bool phased;
+    internal bool Appeared(int floor)=>!phased || (awake&(1<<floor))!=0;
+    internal bool Hunting(int floor)=>!phased || (hostile&(1<<floor))!=0;
+    internal bool Warning(int floor)=>phased && !Appeared(floor) && (signs&(1<<floor))!=0;
     public int[] beams,voices;
     public int repeatUntil;
     bool TimesValid(int[] ends) {
@@ -42,7 +47,7 @@ internal sealed class StationWatch {
         foreach(int end in ends) if(end<0 || end>tick+NightWatch.ReplyTicks) return false;
         return true;
     }
-    internal bool Valid() => tick>=0 && alerts>=0 && alerts<(1<<StationLayout.Floors) &&
+    internal bool Valid() => ((signs|awake|hostile)&~127)==0 && (hostile&~awake)==0 && (awake&~signs)==0 && tick>=0 && alerts>=0 && alerts<(1<<StationLayout.Floors) &&
         TimesValid(beams) && TimesValid(voices) && repeatUntil>=0 && repeatUntil<=tick+NightWatch.ReplyTicks;
     internal bool Danger(int index) => (alerts & (1<<index))!=0;
 }
@@ -69,10 +74,10 @@ internal sealed class StationMessage {
     public int checkedIn,shiftSize;
     public string missing;
     public int badge,listeners;
-    public bool compact,datagrams;
+    public bool compact,datagrams,canStride;
     public string udp,access;
     public StationWatch watch;
-    public int floor,action,level;
+    public int floor,action,level,ox,oz,yaw;
     public int panel,reading,link;
     public string type,id,name,message;
     public int version,seed,nextSeed,revision,records,tile,fromTile,heading,task;
@@ -155,6 +160,7 @@ internal sealed class StationSession : IDisposable {
     internal StationLayout Upcoming { get; private set; }
     internal StationMessage Match => match;
     internal StationMessage PreviousResult { get; private set; }
+    internal bool CanStride { get; private set; }
     internal bool CanVolunteer { get; private set; }
     internal bool CanCaution { get; private set; }
     internal StationPlayer LocalPlayer => Array.Find(Roster,player=>player.id==LocalId);
@@ -238,6 +244,9 @@ internal sealed class StationSession : IDisposable {
         }
     }
 
+    internal bool Pose(int tile,int x,int z,int yaw) => CanStride && transport!=null &&
+        transport.Enqueue("{\"type\":\"pose\",\"tile\":"+tile+",\"ox\":"+x+",\"oz\":"+z+",\"yaw\":"+yaw+"}");
+
     internal bool Send(StationMessage packet) {
         if(transport==null) return false;
         // Never serialize a full response DTO for high-frequency input.
@@ -245,6 +254,8 @@ internal sealed class StationSession : IDisposable {
         string text;
         switch(packet.type) {
             case "ping": case "pong": text="{\"type\":\""+packet.type+"\"}"; break;
+            case "walk": text="{\"type\":\"walk\",\"fromTile\":"+packet.fromTile+",\"tile\":"+packet.tile+
+                ",\"ox\":"+packet.ox+",\"oz\":"+packet.oz+",\"yaw\":"+packet.yaw+",\"run\":"+Flag(packet.run)+"}"; break;
             case "move": text="{\"type\":\"move\",\"fromTile\":"+packet.fromTile+",\"tile\":"+packet.tile+",\"run\":"+Flag(packet.run)+"}"; break;
             case "turn": text="{\"type\":\"turn\",\"heading\":"+packet.heading+"}"; break;
             case "equipment": text="{\"type\":\"equipment\",\"lamp\":"+Flag(packet.lamp)+",\"radio\":"+Flag(packet.radio)+"}"; break;
@@ -282,6 +293,7 @@ internal sealed class StationSession : IDisposable {
                 Roster=packet.players;
                 VoiceAvailable=packet.crewAudio;
                 RetreatAvailable=packet.canRetreat;
+                CanStride=packet.canStride;
                 CanVolunteer=packet.canVolunteer;
                 CanCaution=packet.canCaution;
                 localBand=1<<LocalPlayer.badge;
@@ -377,6 +389,7 @@ internal sealed class StationSession : IDisposable {
             (packet.submitted && packet.records!=validRecords)) return false;
         foreach(var player in packet.players)
             if((packet.absent&(1<<player.badge))!=0 || player.heading<0 || player.heading>3 || !layout.Open(player.tile) ||
+                (player.analog && (!StationLayout.ValidOffset(player.tile,player.ox,player.oz) || player.yaw<0 || player.yaw>=360)) ||
                 player.signal<0 || player.signal>NightWatch.Proceed || (player.retreat && player.signal!=NightWatch.Wait) ||
                 (player.signal==0 ? player.signalUntil!=0 :
                     packet.watch==null || StationLayout.IsShelter(player.tile) || player.signalUntil<=packet.watch.tick ||

@@ -202,6 +202,10 @@ class ServerChecks(unittest.TestCase):
         )
         self.addCleanup(self.stop_server, self.server)
         line = self.server.stdout.readline()
+        # A TCP ephemeral port can already be occupied on UDP. The server
+        # announces its supported fallback on stderr before the TCP endpoint.
+        if line.strip() == "UDP 不可用，语音使用 TCP。":
+            line = self.server.stdout.readline()
         self.assertTrue(line.startswith("LISTENING 127.0.0.1:"), line)
         self.port = int(line.rsplit(":", 1)[1])
 
@@ -505,9 +509,59 @@ class ServerChecks(unittest.TestCase):
         self.assertEqual((0,0),(member(clear)["signal"],member(clear)["signalUntil"]))
         self.assertEqual(0,clear["coverage"])
 
+    def test_quiet_entry_and_shared_reveal(self):
+        a,b,start=self.open_round()
+        self.assertEqual(-1,start["shadow"]["tile"])
+        self.assertEqual(0,start["watch"]["awake"])
+        self.walk(a,start,71)
+        a.send("speech",tile=71,level=3)
+        a.send("turn",heading=1)
+        a.send("probe",tile=71,heading=1)
+        signs=a.wait("state",lambda p:p["watch"]["signs"]>0)
+        self.assertEqual(signs["watch"]["signs"],1)
+        self.assertFalse(any(signs["watch"]["voices"]+signs["watch"]["beams"]))
+        self.assertEqual(signs["watch"]["awake"],0)
+        awake=b.wait("state",lambda p:p["watch"]["awake"]>0)
+        self.assertEqual(awake["watch"]["tick"]-signs["watch"]["tick"],15)
+        self.assertEqual(awake["watch"]["hostile"],0)
+        late=self.join("late")
+        self.assertEqual(late.wait("start")["watch"]["awake"],1)
+        danger=late.wait("state",lambda p:p["watch"]["hostile"]>0)
+        self.assertEqual(danger["watch"]["tick"]-awake["watch"]["tick"],10)
+        self.assertEqual(danger["watch"]["hostile"],1)
+
+    def test_continuous_stair_stop_and_reverse(self):
+        a,b,start=self.open_round()
+        self.walk(a,start,40)
+        a.send("pose",tile=40,ox=0,oz=-287,yaw=180)
+        b.wait("state",lambda p:self.player(p,a)["oz"]==-287)
+        a.send("walk",fromTile=40,tile=183,ox=0,oz=0,yaw=180)
+        a.wait("error")
+        a.send("walk",fromTile=40,tile=183,ox=0,oz=348,yaw=180)
+        b.wait("state",lambda p:self.player(p,a)["tile"]==183)
+        a.send("walk",fromTile=183,tile=40,ox=0,oz=-349,yaw=180)
+        back=b.wait("state",lambda p:self.player(p,a)["tile"]==40)
+        self.assertEqual(self.player(back,a)["oz"],-349)
+        a.send("pose",tile=40,ox=99,oz=-320,yaw=180)
+        a.send("turn",heading=3)
+        state=b.wait("state",lambda p:self.player(p,a)["heading"]==3)
+        self.assertEqual(self.player(state,a)["oz"],-349)
+
+    def test_pose_cannot_change_occupancy(self):
+        a,b,start=self.open_round()
+        tile=self.player(start,a)["tile"]
+        a.send("pose",tile=tile,ox=25,oz=-20,yaw=137)
+        update=b.wait("state",lambda p:self.player(p,a)["analog"])
+        a.send("pose",tile=tile,ox=999,oz=20,yaw=0)
+        a.send("pose",tile=tile+1,ox=0,oz=20,yaw=0)
+        a.send("turn",heading=3)
+        state=b.wait("state",lambda p:self.player(p,a)["heading"]==3)
+        self.assertEqual([self.player(state,a)[key] for key in ("tile","ox","oz","yaw")],[tile,25,-20,137])
+
     def test_field_beam_silent_radio_and_voice(self):
         first, second, start = self.open_round()
         self.walk(first, start, 71)
+        first.wait("state",lambda p:p["watch"]["hostile"]&1)
         first.send("turn", heading=3)
         first.send("probe", tile=71, heading=3)
         first.send("equipment", lamp=False, radio=False)
@@ -565,7 +619,7 @@ class ServerChecks(unittest.TestCase):
 
     def test_floor_watch_all_seven_cameras(self):
         first, second, start = self.open_round()
-        self.assertEqual({"tick","alerts","beams","voices","repeatUntil"},set(start["watch"]))
+        self.assertEqual({"tick","alerts","beams","voices","repeatUntil","phased","signs","awake","hostile"},set(start["watch"]))
         self.walk(first, start, CONSOLE)
         for floor in range(7):
             first.send("lens", floor=floor, action=0)
@@ -577,7 +631,7 @@ class ServerChecks(unittest.TestCase):
             snap = first.wait("state", lambda p: p["watch"]["tick"] > tick)
             other = second.wait("state", lambda p: p["revision"] == snap["revision"])
             self.assertEqual(snap["watch"], other["watch"])
-            self.assertEqual({"tick","alerts","beams","voices","repeatUntil"},set(snap["watch"]))
+            self.assertEqual({"tick","alerts","beams","voices","repeatUntil","phased","signs","awake","hostile"},set(snap["watch"]))
             self.assertTrue(0 <= snap["watch"]["alerts"] < 128)
         first.send("lens", floor=6, action=-1)
 
@@ -647,7 +701,9 @@ class ServerChecks(unittest.TestCase):
 
     def test_shadow_blocks_its_corridor_until_it_passes(self):
         first, second, start = self.open_round()
-        self.assertEqual(SHADOW, start["shadow"]["tile"])
+        self.assertEqual(-1,start["shadow"]["tile"])
+        start=first.wait("state",lambda p:p["shadow"]["tile"]==SHADOW)
+        self.assertGreaterEqual(start["watch"]["tick"],53)
         before = SHADOW - 1
         self.walk(first, start, before)
         first.send("move", fromTile=before, tile=SHADOW)
@@ -665,6 +721,7 @@ class ServerChecks(unittest.TestCase):
 
     def test_cornered_shadow_releases_the_corridor(self):
         first, second, start = self.open_round()
+        start=first.wait("state",lambda p:p["shadow"]["tile"]==SHADOW)
         one_side, other_side = SHADOW - 1, SHADOW + WIDTH
         first_arrival = self.walk(first, start, one_side)
         peer_view = second.wait("state", lambda p: p["revision"] == first_arrival["revision"])
@@ -709,6 +766,7 @@ class ServerChecks(unittest.TestCase):
 
     def test_san_reacts_to_shadow_and_recovers_in_shelter(self):
         first, second, start = self.open_round()
+        start=first.wait("state",lambda p:p["shadow"]["tile"]==SHADOW)
         self.walk(first, start, SHADOW-1)
         tense = first.wait("state", lambda p: self.player(p, first)["condition"]["san"] <= 83)
         observed = second.wait("state", lambda p: p["revision"] == tense["revision"])
